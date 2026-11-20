@@ -1,4 +1,4 @@
-version: '0.2.0'
+version: '0.3.0'
 questionTemplates:
   - questionTemplateId: backend.q.slow-event-list
     prompt: 故障记录按门店和时间范围查询，最近的排在前面。表变大后第一页也很慢。你会如何选索引，又怎样判断这个改动真的有效？
@@ -84,3 +84,149 @@ questionTemplates:
       - backend.design.async-delivery.duplicate
     inspirationIds:
       - picpay
+  - questionTemplateId: backend.q.repeat-query
+    prompt: 订单事务先查一次待发货总数，另一事务插入一单并提交，前者随后再次执行相同的普通查询。PostgreSQL 的读已提交和可重复读分别可能返回什么？为什么？
+    skillIds:
+      - backend.database.isolation
+    criterionIds:
+      - backend.database.isolation.snapshot
+      - backend.database.isolation.repeatable
+    inspirationIds:
+      - bank-isolation
+      - xiaolin-mvcc
+  - questionTemplateId: backend.q.opposite-locks
+    prompt: 两笔调拨分别先锁仓库甲、乙的库存行，然后都要更新另一行。监控显示其中一笔事务被数据库中止。这是怎么发生的？你会怎样修改调拨流程？
+    skillIds:
+      - backend.database.deadlocks
+    criterionIds:
+      - backend.database.deadlocks.cycle
+      - backend.database.deadlocks.recovery
+    inspirationIds:
+      - bank-deadlock
+      - xiaolin-deadlock
+  - questionTemplateId: backend.q.read-after-edit
+    prompt: 用户保存了新昵称，立即打开个人主页却看到旧昵称。主库已经提交，主页读异步副本。你会如何满足刚修改完就能读到的要求？这样做的代价是什么？
+    skillIds:
+      - backend.database.replication
+    criterionIds:
+      - backend.database.replication.visibility
+      - backend.database.replication.guarantee
+    inspirationIds:
+      - bank-replica
+  - questionTemplateId: backend.q.shard-events
+    prompt: 设备事件按时间不断写入，最常见的查询是看一台设备最近一天的记录。团队想按时间范围分片。你会怎样判断写入能否分散？换一种分片键后，同样的查询要去哪几个分片？
+    skillIds:
+      - backend.database.shard-key
+    criterionIds:
+      - backend.database.shard-key.skew
+      - backend.database.shard-key.routing
+    inspirationIds:
+      - bank-shard
+  - questionTemplateId: backend.q.two-streams
+    prompt: 现场比分应用既要显示最新的位置坐标，又要传输一份必须完整接收的成绩单。只比较 TCP 与 UDP，你会为两路数据各选什么？网络丢包时用户会看到什么？
+    skillIds:
+      - backend.network.transport
+    criterionIds:
+      - backend.network.transport.contract
+      - backend.network.transport.loss
+    inspirationIds:
+      - xiaolin-tcp
+  - questionTemplateId: backend.q.last-handshake
+    prompt: 客户端已收到服务端的 SYN+ACK，发回的最后一个 ACK 却丢了。此刻两端分别以为连接到了哪一步？没有应用数据往来时，它们怎样才可能达成一致？
+    skillIds:
+      - backend.network.handshake
+    criterionIds:
+      - backend.network.handshake.states
+      - backend.network.handshake.resend
+    inspirationIds:
+      - xiaolin-tcp
+  - questionTemplateId: backend.q.catalog-validator
+    prompt: 商品目录一天只更新几次。客户端缓存已经过期，仍保存着上次响应的 ETag。它怎样向服务器确认目录有没有变？两种结果各会传回什么？
+    skillIds:
+      - backend.network.http-cache
+    criterionIds:
+      - backend.network.http-cache.request
+      - backend.network.http-cache.responses
+    inspirationIds:
+      - xiaolin-http
+  - questionTemplateId: backend.q.dns-cutover
+    prompt: 域名从旧机房切到新机房，权威服务器已返回新地址，部分用户仍连到旧地址。你会到哪里比对结果？下次切换前要在什么时候调整 TTL？
+    skillIds:
+      - backend.network.dns-cache
+    criterionIds:
+      - backend.network.dns-cache.recursive
+      - backend.network.dns-cache.expiry
+    inspirationIds:
+      - xiaolin-dns
+  - questionTemplateId: backend.q.worker-memory
+    prompt: 解析图片的服务准备从一个执行单元扩到四个。用同一进程的多个线程，或多个独立进程，分别怎样共享内存里的任务计数？一个执行单元严重崩溃时，影响范围有什么区别？
+    skillIds:
+      - backend.os.process-thread
+    criterionIds:
+      - backend.os.process-thread.sharing
+      - backend.os.process-thread.isolation
+    inspirationIds:
+      - xiaolin-process
+  - questionTemplateId: backend.q.mostly-idle
+    prompt: 一台 Linux 网关维持两万条连接，每秒只有很少的连接发消息。用 poll 循环检查和用 epoll 等就绪事件时，应用分别怎样找到有数据的连接？切到边缘触发后，一次只读一小段会有什么后果？
+    skillIds:
+      - backend.os.io-multiplexing
+    criterionIds:
+      - backend.os.io-multiplexing.ready
+      - backend.os.io-multiplexing.drain
+    inspirationIds:
+      - xiaolin-epoll
+  - questionTemplateId: backend.q.evict-page
+    prompt: 内存只有三个页框，起初为空，依次访问 A、B、C、A、D。D 到达时，FIFO 和 LRU 分别换出谁？这段访问里什么信息使两个选择不同？
+    skillIds:
+      - backend.os.page-replacement
+    criterionIds:
+      - backend.os.page-replacement.fifo
+      - backend.os.page-replacement.recency
+    inspirationIds:
+      - xiaolin-pages
+  - questionTemplateId: backend.q.slow-workers
+    prompt: 三个相同实例轮询接收请求，有些请求耗时几秒，大部分只需几毫秒。某个实例已经积压，仍不断分到流量。你会怎样调整分配办法？上线后看什么才知道有效？
+    skillIds:
+      - backend.design.load-balancing
+    criterionIds:
+      - backend.design.load-balancing.policy
+      - backend.design.load-balancing.measure
+    inspirationIds:
+      - veeam-guide
+  - questionTemplateId: backend.q.redeem-message
+    prompt: 积分消费者把奖励写进数据库后进程退出，还来不及提交消费位点。恢复后同一条消息再次到达。你怎样解释这次重复，又怎样保证业务只加一次积分？
+    skillIds:
+      - backend.design.queue-delivery
+    criterionIds:
+      - backend.design.queue-delivery.window
+      - backend.design.queue-delivery.effect
+    inspirationIds:
+      - bank-receipt
+  - questionTemplateId: backend.q.supplier-outage
+    prompt: 报价依赖连续超时，本服务的工作线程逐渐耗尽。要求继续处理能独立完成的请求。你会何时暂停向报价服务发请求？如何判断可以恢复正常流量？
+    skillIds:
+      - backend.design.circuit-breaker
+    criterionIds:
+      - backend.design.circuit-breaker.open
+      - backend.design.circuit-breaker.probe
+    inspirationIds:
+      - bank-circuit
+  - questionTemplateId: backend.q.trace-order
+    prompt: 一次下单要经过网关、库存和运费服务。用户报慢，三边日志的时间又有重叠。你会如何找到同一请求的调用链，判断等待主要发生在哪一段？
+    skillIds:
+      - backend.design.tracing
+    criterionIds:
+      - backend.design.tracing.propagate
+      - backend.design.tracing.critical
+    inspirationIds:
+      - bank-trace
+  - questionTemplateId: backend.q.overlapping-edits
+    prompt: 两位编辑都打开了公告第 7 版，各自修改后提交。产品要求第二位看到冲突并能保留自己的草稿。你会如何设计写入条件和冲突响应？
+    skillIds:
+      - backend.concurrency.optimistic-write
+    criterionIds:
+      - backend.concurrency.optimistic-write.compare
+      - backend.concurrency.optimistic-write.resolution
+    inspirationIds:
+      - bank-write-conflict

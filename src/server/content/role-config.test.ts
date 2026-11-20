@@ -268,6 +268,28 @@ it('retains interview provenance and technical references for both published con
   }
 });
 
+it.each(['backend', 'ai_app'])(
+  'keeps every active %s skill assessable from a practice question',
+  async (roleId) => {
+    const role = await loadRoleConfig(roleId);
+    const usedCriteria = new Set(
+      role.questionTemplates
+        .filter((question) => !question.deprecated)
+        .flatMap((question) => question.criterionIds),
+    );
+    const assessedSkills = new Set(
+      role.criteria
+        .filter((criterion) => !criterion.deprecated && usedCriteria.has(criterion.criterionId))
+        .map((criterion) => criterion.skillId),
+    );
+    const uncovered = role.skills
+      .flatMap((area) => area.topics)
+      .filter((topic) => !topic.deprecated && !assessedSkills.has(topic.skillId))
+      .map((topic) => topic.skillId);
+    expect(uncovered).toEqual([]);
+  },
+);
+
 it('loads the shipped roles through the normal server entry point', async () => {
   const ids = await listRoleIds();
   expect(ids).toEqual(expect.arrayContaining(['backend', 'ai_app']));

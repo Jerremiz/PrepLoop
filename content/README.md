@@ -28,7 +28,7 @@ content/
 
 ## 查看题库
 
-[两岗覆盖表](role-coverage.md)列出了每道参考题的选题理由、题面、两项评价要点和公开出处。面试官按岗位要求设计主问题和追问，可在简历没有涉及的领域提出岗位通用场景题。运行时出题规划见 [ADR-0006](../docs/decisions/0006-interview-question-generation.md)。
+[两岗考点与完整题目](role-coverage.md)可以按岗位、领域和技能展开，查看题面、两项评价要点及各自依据。MIT 改编题链接到上游具体行并保留[许可声明](licenses/)。[公开面经覆盖抽查](../docs/role-coverage-audit.md)列出能直接评价、部分涉及和待补的主题。面试官可在简历没有涉及的领域提出新问题，出题规划见 [ADR-0006](../docs/decisions/0006-interview-question-generation.md)。
 
 | 岗位 | 技能、追问与短课要求 | 主问题 | 评价要点 |
 | --- | --- | --- | --- |

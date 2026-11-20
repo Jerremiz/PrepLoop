@@ -1,4 +1,4 @@
-rubricVersion: '0.2.0'
+rubricVersion: '0.3.0'
 criteria:
   - criterionId: ai_app.rag.retrieval.support
     skillId: ai_app.rag.retrieval
@@ -87,3 +87,157 @@ criteria:
     referenceIds:
       - model-pricing
       - agent-eval
+  - criterionId: ai_app.rag.embedding-fit.encoding
+    skillId: ai_app.rag.embedding-fit
+    description: 解释如何用相容的查询和文档编码器表示两端文本，并按模型适用的相似度寻找语义接近的候选。
+    referenceIds:
+      - sbert-search
+      - azure-embed
+  - criterionId: ai_app.rag.embedding-fit.contrast
+    skillId: ai_app.rag.embedding-fit
+    description: 提出同时包含同义表达和词面相近反例的查询集，检查目标文档和易混文档实际排在哪。
+    referenceIds:
+      - sbert-search
+      - rag-eval
+  - criterionId: ai_app.rag.embedding-upgrade.pair
+    skillId: ai_app.rag.embedding-upgrade
+    description: 把文档索引与查询编码器绑定到同一兼容版本，即使维数相同也验证两者的表示空间。
+    referenceIds:
+      - azure-embed
+  - criterionId: ai_app.rag.embedding-upgrade.cutover
+    skillId: ai_app.rag.embedding-upgrade
+    description: 说明如何并行建新索引、追上增量并对比检索效果，再成对切换查询编码器与索引并保留回退路径。
+    referenceIds:
+      - azure-reindex
+      - azure-embed
+  - criterionId: ai_app.rag.hybrid.signals
+    skillId: ai_app.rag.hybrid
+    description: 分辨精确型号适合词项匹配、症状改写可受益于语义相似，并解释为何两路都可能漏掉有用资料。
+    referenceIds:
+      - azure-hybrid
+  - criterionId: ai_app.rag.hybrid.merge
+    skillId: ai_app.rag.hybrid
+    description: 给出可复现的融合方式，例如按名次融合并对相同文档去重，再按编号、口语两组查询分别比较相关结果的位置。
+    referenceIds:
+      - azure-hybrid
+      - rag-eval
+  - criterionId: ai_app.rag.rerank.stages
+    skillId: ai_app.rag.rerank
+    description: 说明轻量检索先提供候选，再用查询与段落共同打分重排；指出重排只能调整已有候选的位置。
+    referenceIds:
+      - sbert-rerank
+  - criterionId: ai_app.rag.rerank.budget
+    skillId: ai_app.rag.rerank
+    description: 在固定查询上比较重排前后的前列相关性与延迟，并说明会怎样调整候选数量以满足时限。
+    referenceIds:
+      - sbert-rerank
+      - rag-eval
+  - criterionId: ai_app.rag.query-rewrite.constraints
+    skillId: ai_app.rag.query-rewrite
+    description: 说明可从对话带入已出现的 A7 和配对意图，保留“旧版”的不确定性；必要时先澄清版本指代。
+    referenceIds:
+      - azure-rewrite
+  - criterionId: ai_app.rag.query-rewrite.compare
+    skillId: ai_app.rag.query-rewrite
+    description: 用原问与改写对照关键实体、型号等限定，并比较相关资料是否被保留或新召回。
+    referenceIds:
+      - azure-rewrite
+      - rag-eval
+  - criterionId: ai_app.rag.context-budget.selection
+    skillId: ai_app.rag.context-budget
+    description: 说明在预算内去重、保留一般规则和适用例外，同时保留出处以便回查。
+    referenceIds:
+      - lost-middle
+      - rag-eval
+  - criterionId: ai_app.rag.context-budget.position
+    skillId: ai_app.rag.context-budget
+    description: 提出固定问题和证据、调换关键段落位置的对照，并检查结论与引用是否仍体现例外。
+    referenceIds:
+      - lost-middle
+  - criterionId: ai_app.rag.document-version.scope
+    skillId: ai_app.rag.document-version
+    description: 指出要用费用日期与规则生效区间匹配，说明检索时怎样过滤或核对文档的版本与适用范围。
+    referenceIds:
+      - azure-filter
+  - criterionId: ai_app.rag.document-version.evidence
+    skillId: ai_app.rag.document-version
+    description: 说明答案应指向对该日期有效的条款，日期或效力仍不明确时明确指出需要补哪项信息。
+    referenceIds:
+      - ragas-paper
+      - rag-eval
+  - criterionId: ai_app.rag.access-scope.filter
+    skillId: ai_app.rag.access-scope
+    description: 从可信身份取得允许的项目或文档范围，按访问元数据约束检索结果，确保送入模型的段落均有权读取。
+    referenceIds:
+      - azure-access
+  - criterionId: ai_app.rag.access-scope.verify
+    skillId: ai_app.rag.access-scope
+    description: 用权限有差异的两个身份对同一查询检查实际送入生成阶段的文档 ID，并说明共享结果缓存也需按权限隔离或重新校验。
+    referenceIds:
+      - azure-access
+  - criterionId: ai_app.evaluation.retrieval-metrics.denominators
+    skillId: ai_app.evaluation.retrieval-metrics
+    description: 算出 Precision@5 为 2/5、Recall@5 为 2/3，并分别说明分母是返回段落数与已知相关段落数。
+    referenceIds:
+      - ir-eval
+  - criterionId: ai_app.evaluation.retrieval-metrics.cutoff
+    skillId: ai_app.evaluation.retrieval-metrics
+    description: 在同一批有相关性标注的查询上，对照两个截断位置的新增相关结果、无关材料与处理代价。
+    referenceIds:
+      - ir-eval
+      - rag-eval
+  - criterionId: ai_app.evaluation.groundedness.claims
+    skillId: ai_app.evaluation.groundedness
+    description: 把保修期限和免邮信息拆为两条，辨认回答切中提问，同时指出当前证据只支持期限。
+    referenceIds:
+      - ragas-paper
+  - criterionId: ai_app.evaluation.groundedness.diagnose
+    skillId: ai_app.evaluation.groundedness
+    description: 回查交给生成器的段落和知识库原始资料，区分资料存在但未找回、资料缺失、生成器自行增加说法。
+    referenceIds:
+      - rag-eval
+      - ragas-paper
+  - criterionId: ai_app.evaluation.judge-bias.order
+    skillId: ai_app.evaluation.judge-bias
+    description: 在其他条件相同时交换同一对回答的次序，保留回答身份并统计交换后偏好是否反转。
+    referenceIds:
+      - judge-paper
+  - criterionId: ai_app.evaluation.judge-bias.human
+    skillId: ai_app.evaluation.judge-bias
+    description: 用人工评审过的样本按评分维度比较一致程度，并给高分歧或高代价的情形安排复核。
+    referenceIds:
+      - judge-paper
+      - agent-eval
+  - criterionId: ai_app.tools.stop-condition.limit
+    skillId: ai_app.tools.stop-condition
+    description: 说明由程序跟踪工具、参数和结果，识别重复且无进展的操作，并设置总步数或耗时上限。
+    referenceIds:
+      - anthropic-agents
+  - criterionId: ai_app.tools.stop-condition.exit
+    skillId: ai_app.tools.stop-condition
+    description: 说明停止后应报告已查范围和缺少的数据，必要时请求能改变查询条件的信息或交由人工处理。
+    referenceIds:
+      - anthropic-agents
+      - tool-result
+  - criterionId: ai_app.prompting.examples.coverage
+    skillId: ai_app.prompting.examples
+    description: 说明应选择跨类别、能区分边界的示例，并让示例标签与同一分类规则相符。
+    referenceIds:
+      - few-shot
+  - criterionId: ai_app.prompting.examples.control
+    skillId: ai_app.prompting.examples
+    description: 固定模型、其余提示词和未作示例的检查样本，对比调整前后各类别的误判。
+    referenceIds:
+      - agent-eval
+      - few-shot
+  - criterionId: ai_app.serving.stage-trace.spans
+    skillId: ai_app.serving.stage-trace
+    description: 用同一请求的追踪标识关联各阶段，记录它们的起止时间并保留并行、串行关系。
+    referenceIds:
+      - otel-spans
+  - criterionId: ai_app.serving.stage-trace.timing
+    skillId: ai_app.serving.stage-trace
+    description: 分开度量到首个 token 的端到端时间、发给模型到首个 token 的等待，以及首字后的生成耗时，用阶段数据解释瓶颈。
+    referenceIds:
+      - model-latency
+      - otel-spans
