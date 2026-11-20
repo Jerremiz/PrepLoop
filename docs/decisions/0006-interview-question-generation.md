@@ -1,6 +1,6 @@
 # ADR-0006 岗位题库辅助面试官自主出题
 
-- 状态：提议
+- 状态：已接受
 - 日期：2026-11-20
 - 相关：M1-02、M2-04、M3-01、[实现方案第 3 节](../background/implementation-plan.md)、[岗位内容草案](../../content/role-coverage.md)
 
