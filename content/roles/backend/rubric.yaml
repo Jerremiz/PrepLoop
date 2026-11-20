@@ -1,8 +1,95 @@
-rubricVersion: '0.1.0'
+rubricVersion: '0.2.0'
 criteria:
+  - criterionId: backend.database.index-plan.columns
+    skillId: backend.database.index-plan
+    description: 回答把门店等值条件、时间范围或排序需求对应到所选索引的列顺序。
+    referenceIds:
+      - pg-index
+  - criterionId: backend.database.index-plan.plan
+    skillId: backend.database.index-plan
+    description: 回答用有代表性的数据比较改动前后的执行计划，并指出能验证猜想的一项实测指标，如扫描行数或实际耗时。
+    referenceIds:
+      - pg-explain
+  - criterionId: backend.database.transactions.boundary
+    skillId: backend.database.transactions
+    description: 回答把扣减和增加放在同一事务内，并说明何时提交这笔转移。
+    referenceIds:
+      - pg-transaction
+  - criterionId: backend.database.transactions.outcome
+    skillId: backend.database.transactions
+    description: 回答说明确认完成后两个账户的变化应同时生效，确认终止后两边应回到原值。
+    referenceIds:
+      - pg-transaction
   - criterionId: backend.cache.invalidation.order
     skillId: backend.cache.invalidation
-    description: 回答说明了数据库写入与缓存失效的先后顺序。
+    description: 回答解释所选写库和失效顺序在什么条件下能缩短旧值可见的窗口。
+    referenceIds:
+      - azure-cache
   - criterionId: backend.cache.invalidation.stale-read
     skillId: backend.cache.invalidation
     description: 回答举出一种与所选顺序相符、会使请求读到旧值的时序。
+    referenceIds:
+      - azure-cache
+  - criterionId: backend.cache.hot-key.origin-load
+    skillId: backend.cache.hot-key
+    description: 回答说明一种能限制同一键同时回源数的机制，并能解释多个并发请求实际如何处理。
+    referenceIds:
+      - cloudflare-refresh
+  - criterionId: backend.cache.hot-key.staleness
+    skillId: backend.cache.hot-key
+    description: 回答说明重建未完成时返回旧值、等待或降级的条件，并把选择与业务可接受的延迟或陈旧时间联系起来。
+    referenceIds:
+      - cloudflare-refresh
+      - azure-cache
+  - criterionId: backend.api.idempotency.identity
+    skillId: backend.api.idempotency
+    description: 回答说明同一业务操作的重试如何复用标识，以及怎样区分有意创建的第二张运单。
+    referenceIds:
+      - stripe-retry
+  - criterionId: backend.api.idempotency.result
+    skillId: backend.api.idempotency
+    description: 回答说明服务端怎样把请求标识与处理结果关联，使重复提交可以得到一致的业务结果。
+    referenceIds:
+      - stripe-retry
+  - criterionId: backend.api.pagination.order
+    skillId: backend.api.pagination
+    description: 回答给相同时间的记录指定稳定、唯一的先后次序，或给出等价的分页快照方案。
+    referenceIds:
+      - pg-order
+  - criterionId: backend.api.pagination.boundary
+    skillId: backend.api.pagination
+    description: 回答演示下一页如何沿用上一页边界或快照，并说明插入一条新记录后会返回哪些记录。
+    referenceIds:
+      - stripe-pages
+      - pg-order
+  - criterionId: backend.concurrency.reservation.atomic-claim
+    skillId: backend.concurrency.reservation
+    description: 回答说明如何让资格判断和占用作为一个受并发保护的操作生效。
+    referenceIds:
+      - pg-isolation
+  - criterionId: backend.concurrency.reservation.loser
+    skillId: backend.concurrency.reservation
+    description: 回答依据条件更新的结果、唯一约束冲突或事务结果，区分本次占用成功和名额已被领取。
+    referenceIds:
+      - pg-isolation
+  - criterionId: backend.network.timeouts.deadline
+    skillId: backend.network.timeouts
+    description: 回答把单次等待与整次请求剩余时间联系起来，给出停止等待的条件。
+    referenceIds:
+      - aws-retry
+  - criterionId: backend.network.timeouts.retry-budget
+    skillId: backend.network.timeouts
+    description: 回答给可重试故障设置有限的尝试与退避，并说明何时结束重试以免继续放大下游负载。
+    referenceIds:
+      - aws-retry
+  - criterionId: backend.design.async-delivery.durability
+    skillId: backend.design.async-delivery
+    description: 回答说明业务提交和待发送通知如何一起可靠记录，或给出能补回遗漏通知的等价机制。
+    referenceIds:
+      - aws-outbox
+  - criterionId: backend.design.async-delivery.duplicate
+    skillId: backend.design.async-delivery
+    description: 回答说明重投递后，通知接收方怎样识别并处理同一次通知。
+    referenceIds:
+      - aws-outbox
+      - stripe-retry

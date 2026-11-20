@@ -1,4 +1,4 @@
-version: '0.1.0'
+version: '0.2.0'
 questionTemplates:
   - questionTemplateId: ai_app.q.retrieval-diagnosis
     prompt: 一个检索增强问答系统给出了错误答案。你会怎样用这次请求的检索结果判断下一步该排查哪里？
@@ -7,3 +7,73 @@ questionTemplates:
     criterionIds:
       - ai_app.rag.retrieval.support
       - ai_app.rag.retrieval.attribution
+    inspirationIds:
+      - textyess
+      - ai-interviews
+  - questionTemplateId: ai_app.q.manual-chunks
+    prompt: 设备手册中，操作条件在表头，例外条款在下一段。客服搜索经常只找到其中一半。你会怎样改切分方式，如何验证它改善了检索？
+    skillIds:
+      - ai_app.rag.chunking
+    criterionIds:
+      - ai_app.rag.chunking.context
+      - ai_app.rag.chunking.comparison
+    inspirationIds:
+      - textyess
+      - ai-interviews
+  - questionTemplateId: ai_app.q.ambiguous-booking
+    prompt: 用户说“把我的预约改到周二”，但有两个有效预约。模型已经给出一组改期参数。你的应用在真正调用接口前应做什么？下一轮怎么接？
+    skillIds:
+      - ai_app.tools.arguments
+    criterionIds:
+      - ai_app.tools.arguments.validate
+      - ai_app.tools.arguments.clarify
+    inspirationIds:
+      - jaseci
+  - questionTemplateId: ai_app.q.duplicate-work-order
+    prompt: 助手调用创建工单的工具后超时，用户又催了一次。你如何查清是否已经创建？助手接下来可以向用户承诺什么？
+    skillIds:
+      - ai_app.tools.side-effects
+    criterionIds:
+      - ai_app.tools.side-effects.reconcile
+      - ai_app.tools.side-effects.report
+    inspirationIds:
+      - jaseci
+      - agent-roundup
+  - questionTemplateId: ai_app.q.release-evaluation
+    prompt: 客服助手换了提示词，演示时回答更流畅。上线前，你会让新旧版本回答什么，凭什么决定可以发布？
+    skillIds:
+      - ai_app.evaluation.regression
+    criterionIds:
+      - ai_app.evaluation.regression.paired
+      - ai_app.evaluation.regression.decision
+    inspirationIds:
+      - textyess
+      - ai-interviews
+  - questionTemplateId: ai_app.q.missing-receipt-field
+    prompt: 系统要从报修邮件提取设备型号、故障和联系方式。有些邮件没有电话。你怎样约定提示词和输出格式？收到 JSON 后如何决定能否入库？
+    skillIds:
+      - ai_app.prompting.structured-output
+    criterionIds:
+      - ai_app.prompting.structured-output.missing
+      - ai_app.prompting.structured-output.check
+    inspirationIds:
+      - jaseci
+      - ai-interviews
+  - questionTemplateId: ai_app.q.model-retry
+    prompt: 摘要服务偶尔返回 503，同一批请求里还有一些因输入格式错误返回 400。你会如何分别处理？怎样防止一个故障耗尽整批任务的等待时间？
+    skillIds:
+      - ai_app.model.availability
+    criterionIds:
+      - ai_app.model.availability.classify
+      - ai_app.model.availability.bound
+    inspirationIds:
+      - agent-roundup
+  - questionTemplateId: ai_app.q.slow-summary
+    prompt: 产品把摘要变长后，用户说等待变久，账单也涨了。你先量哪些数据？如果改用流式返回或缩短答案，怎样比较收益和代价？
+    skillIds:
+      - ai_app.serving.latency-cost
+    criterionIds:
+      - ai_app.serving.latency-cost.measure
+      - ai_app.serving.latency-cost.tradeoff
+    inspirationIds:
+      - ai-interviews

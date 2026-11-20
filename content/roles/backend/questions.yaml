@@ -1,5 +1,23 @@
-version: '0.1.0'
+version: '0.2.0'
 questionTemplates:
+  - questionTemplateId: backend.q.slow-event-list
+    prompt: 故障记录按门店和时间范围查询，最近的排在前面。表变大后第一页也很慢。你会如何选索引，又怎样判断这个改动真的有效？
+    skillIds:
+      - backend.database.index-plan
+    criterionIds:
+      - backend.database.index-plan.columns
+      - backend.database.index-plan.plan
+    inspirationIds:
+      - meituan-report
+  - questionTemplateId: backend.q.credit-transfer
+    prompt: 两个积分账户在同一数据库中。用户转出积分，扣减已执行，增加积分时连接断开。你会怎样组织写入？恢复后，账户里允许出现哪些结果？
+    skillIds:
+      - backend.database.transactions
+    criterionIds:
+      - backend.database.transactions.boundary
+      - backend.database.transactions.outcome
+    inspirationIds:
+      - picpay
   - questionTemplateId: backend.q.cache-invalidation
     prompt: 商品资料存放在数据库中，查询时会使用缓存。更新商品资料时，你会怎样安排数据库写入和缓存失效？为什么？
     skillIds:
@@ -7,3 +25,62 @@ questionTemplates:
     criterionIds:
       - backend.cache.invalidation.order
       - backend.cache.invalidation.stale-read
+    inspirationIds:
+      - bytedance-report
+      - javaguide-redis
+  - questionTemplateId: backend.q.hot-key-refresh
+    prompt: 活动页允许价格短暂滞后。某个热门商品的缓存一过期，数据库读量就激增。你会怎么保护数据库？重建变慢时，页面返回什么？
+    skillIds:
+      - backend.cache.hot-key
+    criterionIds:
+      - backend.cache.hot-key.origin-load
+      - backend.cache.hot-key.staleness
+    inspirationIds:
+      - javaguide-redis
+  - questionTemplateId: backend.q.retry-shipping-label
+    prompt: 商家创建运单时没有收到响应，再次提交后却打印了两张面单。怎样让客户端既能重试，又能确认同一笔请求的结果？
+    skillIds:
+      - backend.api.idempotency
+    criterionIds:
+      - backend.api.idempotency.identity
+      - backend.api.idempotency.result
+    inspirationIds:
+      - picpay
+      - api-handbook
+  - questionTemplateId: backend.q.activity-pages
+    prompt: 流水列表按发生时间倒序，翻页时还会追加新记录，同一秒可能有多条。客户端拿什么翻下一页？怎样减少跨页重项和漏项？
+    skillIds:
+      - backend.api.pagination
+    criterionIds:
+      - backend.api.pagination.order
+      - backend.api.pagination.boundary
+    inspirationIds:
+      - api-handbook
+  - questionTemplateId: backend.q.last-slot
+    prompt: 两个窗口同时申请最后一个维修时段，都读到还有一个名额。你会怎样决定谁预约成功？另一个请求如何知道结果？
+    skillIds:
+      - backend.concurrency.reservation
+    criterionIds:
+      - backend.concurrency.reservation.atomic-claim
+      - backend.concurrency.reservation.loser
+    inspirationIds:
+      - meituan-report
+  - questionTemplateId: backend.q.estimate-timeout
+    prompt: 运费查询同时依赖另一个只读服务。用户最多愿意等一秒，而下游偶尔不返回。你如何分配等待时间，什么时候再试，什么时候返回降级结果？
+    skillIds:
+      - backend.network.timeouts
+    criterionIds:
+      - backend.network.timeouts.deadline
+      - backend.network.timeouts.retry-budget
+    inspirationIds:
+      - picpay
+      - api-handbook
+  - questionTemplateId: backend.q.receipt-notification
+    prompt: 退货登记成功后要发收件通知，通知服务却可能停机。登记接口何时可以告诉用户成功？通知服务恢复后，怎样补发并处理重复消息？
+    skillIds:
+      - backend.design.async-delivery
+    criterionIds:
+      - backend.design.async-delivery.durability
+      - backend.design.async-delivery.duplicate
+    inspirationIds:
+      - picpay

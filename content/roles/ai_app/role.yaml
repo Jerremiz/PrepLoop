@@ -1,17 +1,120 @@
 roleId: ai_app
 name: AI 应用开发
-version: '0.1.0'
+version: '0.2.0'
 skills:
   - areaId: rag
     title: 检索增强生成
     topics:
       - skillId: ai_app.rag.retrieval
         title: 检索结果诊断
+      - skillId: ai_app.rag.chunking
+        title: 文档切分与检索验证
+  - areaId: tools
+    title: 工具调用
+    topics:
+      - skillId: ai_app.tools.arguments
+        title: 工具参数与澄清
+      - skillId: ai_app.tools.side-effects
+        title: 工具调用结果不确定
+  - areaId: evaluation
+    title: 效果评估
+    topics:
+      - skillId: ai_app.evaluation.regression
+        title: 版本变更与效果评估
+  - areaId: prompting
+    title: 提示词设计
+    topics:
+      - skillId: ai_app.prompting.structured-output
+        title: 结构化抽取与缺失值
+  - areaId: model
+    title: 模型调用
+    topics:
+      - skillId: ai_app.model.availability
+        title: 模型调用失败恢复
+  - areaId: serving
+    title: 成本与延迟
+    topics:
+      - skillId: ai_app.serving.latency-cost
+        title: 响应延迟与成本取舍
 followUpPolicy:
   maxFollowUps: 2
   rules:
-    - when: 回答提出要调整模型，但还没有检查检索到的资料。
-      ask: 你会在这次请求的检索结果里找什么证据？
+    - when: 回答提出要调模型，但尚未检查这次检索返回的资料。
+      ask: 你会在这次请求的检索结果里找哪段证据？
+    - when: 回答把模型提出的动作当成已完成，执行结果尚未明确。
+      ask: 哪条工具记录能确认这件事已经发生？
+    - when: 候选人认为新版本效果更好，比较条件还不清楚。
+      ask: 你会拿哪一组相同输入复查这个变化？
 lessonRequirements:
-  - 并排展示一个问题和两段检索结果，让学习者指出哪一段支持回答。
-  - 用同一个问题分别练习辨别证据缺失与证据未被采用。
+  - 并排展示问题、召回段落和答案，让学习者定位信息在哪一步丢失。
+  - 用一份有缺失字段的工具请求练习澄清、校验和向用户报告结果。
+  - 比较同一批请求的质量、用量与完成时间，让学习者写出自己的发布判断。
+sources:
+  - sourceId: jaseci
+    kind: company_assignment
+    title: 'Jaseci Labs · AI Software Engineer 招聘作业，工具设计与缺失信息处理'
+    url: https://github.com/jaseci-labs/take-home-ai-engineer/blob/c88bc2befc15a4891d5706b03cc0bbb85753a8f1/README.md
+  - sourceId: textyess
+    kind: job_description
+    title: 'TextYess · AI Engineer 职责，RAG 管道与效果评估'
+    url: https://engineering.textyess.com/careers/ai-engineer
+  - sourceId: agent-roundup
+    kind: community_guide
+    title: '牛客 · 腾讯与百度大模型 / Agent 面经整理'
+    url: https://www.nowcoder.com/discuss/878600528970735616
+  - sourceId: ai-interviews
+    kind: community_guide
+    title: 'AI Engineering Interview Guide · 提示词、RAG 与推理性能练习'
+    url: https://github.com/ananttripathi/AI-Engineering-Interview-Guide
+  - sourceId: rag-eval
+    kind: technical_reference
+    title: 'Microsoft Foundry · Retrieval-Augmented Generation evaluators'
+    url: https://learn.microsoft.com/en-us/azure/foundry/concepts/evaluation-evaluators/rag-evaluators
+  - sourceId: rag-chunks
+    kind: technical_reference
+    title: 'Azure AI Search · Chunk documents for vector search'
+    url: https://learn.microsoft.com/en-us/azure/search/vector-search-how-to-chunk-documents
+  - sourceId: tool-schema
+    kind: technical_reference
+    title: 'Anthropic · Define tools'
+    url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools
+  - sourceId: tool-result
+    kind: technical_reference
+    title: 'Anthropic · Handle tool calls'
+    url: https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls
+  - sourceId: tool-clarification
+    kind: technical_reference
+    title: 'OpenAI Cookbook · 函数调用中的参数澄清示例'
+    url: https://developers.openai.com/cookbook/examples/how_to_call_functions_with_chat_models
+  - sourceId: stripe-retry
+    kind: technical_reference
+    title: 'Stripe API · Idempotent requests'
+    url: https://docs.stripe.com/api/idempotent_requests
+  - sourceId: agent-eval
+    kind: technical_reference
+    title: 'Anthropic · Demystifying evals for AI agents'
+    url: https://www.anthropic.com/research/demystifying-evals-for-ai-agents
+  - sourceId: json-object
+    kind: technical_reference
+    title: 'JSON Schema · Object，必填属性与字段类型'
+    url: https://json-schema.org/understanding-json-schema/reference/object
+  - sourceId: deepseek-json
+    kind: technical_reference
+    title: 'DeepSeek API · JSON Output'
+    url: https://api-docs.deepseek.com/guides/json_mode/
+  - sourceId: deepseek-errors
+    kind: technical_reference
+    title: 'DeepSeek API · Error Codes'
+    url: https://api-docs.deepseek.com/quick_start/error_codes/
+  - sourceId: aws-retry
+    kind: technical_reference
+    title: 'Amazon Builders’ Library · Timeouts, retries, and backoff with jitter'
+    url: https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/
+  - sourceId: model-latency
+    kind: technical_reference
+    title: 'Microsoft Foundry · Model performance and latency'
+    url: https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/latency
+  - sourceId: model-pricing
+    kind: technical_reference
+    title: 'DeepSeek API · Models & Pricing，输入与输出 token 的计费口径'
+    url: https://api-docs.deepseek.com/quick_start/pricing/
