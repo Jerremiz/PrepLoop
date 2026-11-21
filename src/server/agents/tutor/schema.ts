@@ -48,6 +48,17 @@ const auditCheck = z.strictObject({
 
 export const lessonAuditSchema = z.strictObject({
   checks: z.array(auditCheck),
+  reviews: z
+    .array(
+      z.strictObject({
+        kind: z.enum(['statistics', 'population', 'progression']),
+        field: z.string().trim().min(1).max(64),
+        conclusion: z.enum(['supported', 'revise']),
+        reason: z.string().trim().min(1).max(480),
+      }),
+    )
+    .max(3)
+    .optional(),
   edits: z
     .array(
       z.strictObject({

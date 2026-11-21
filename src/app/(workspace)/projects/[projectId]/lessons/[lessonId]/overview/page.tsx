@@ -1,7 +1,6 @@
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
 import { LessonOverview } from '@/components/lessons/lesson-overview';
-import { lessonPath } from '@/lib/lesson';
 import { requireOwner } from '@/server/next/auth';
 import { readLesson } from '@/server/services/lessons';
 
@@ -14,5 +13,5 @@ export default async function OverviewPage({
   const { projectId, lessonId } = ids.data;
   const course = await readLesson(ctx, projectId, lessonId);
   if (!course) notFound();
-  return <LessonOverview lesson={course.content} href={lessonPath(projectId, lessonId)} />;
+  return <LessonOverview lesson={course.content} projectId={projectId} lessonId={lessonId} />;
 }

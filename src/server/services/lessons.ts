@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { and, eq, isNotNull } from 'drizzle-orm';
+import { and, desc, eq, isNotNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { lessonSchema, lessonSourceSchema, type LessonSource } from '../../lib/lesson';
 import { generationParams } from '../ai/config';
@@ -9,26 +9,86 @@ import {
   lessonRevisionPrompt,
   lessonTimingAuditPrompt,
 } from '../agents/tutor/prompts';
-import { judgmentPrompt, transferPrompt } from '../agents/tutor/judgment';
+import {
+  choiceCheckPrompt,
+  choiceSolutionPrompt,
+  judgmentPrompt,
+  transferPrompt,
+} from '../agents/tutor/judgment';
 import { loadKnowledgeCards } from '../content/load-knowledge-cards';
 import { projectCurriculum, roleForProject, snapshotSchema } from './project-role';
 import { retryFailedJob } from '../db/repositories/jobs';
 import { readProject } from '../db/repositories/projects';
 import { learningTasks, lessons } from '../db/schema';
 import { AppError } from '../errors';
+import type { LessonSequence, RouteNeighbor } from '../agents/tutor';
 import { prepareLesson } from '../pipelines/lesson';
 import type { ServiceContext } from './context';
 import { enqueueJob } from './jobs';
 import { reviewDetail } from './review-detail';
 
 export const lessonJobType = 'lesson.generate';
-export const lessonJobPayload = z.strictObject({
+const payload = z.strictObject({
   projectId: z.uuid(),
   source: lessonSourceSchema,
   basis: z.string().length(64),
-  version: z.union([z.literal(2), z.literal(3)]).optional(),
   sourceHash: z.string().length(64).optional(),
 });
+
+export const lessonJobPayload = z.union([
+  payload.extend({ version: z.literal(4), previousLessonId: z.uuid().nullable() }),
+  payload.extend({ version: z.union([z.literal(2), z.literal(3)]).optional() }),
+]);
+
+async function lessonSequence(
+  ctx: ServiceContext,
+  projectId: string,
+  topics: (RouteNeighbor & { skillId: string })[],
+  index: number,
+  pinned: string | null | undefined,
+): Promise<LessonSequence | undefined> {
+  const previous = topics[index - 1];
+  const next = topics[index + 1];
+  if (!previous && !next) return;
+  const sequence: LessonSequence = {};
+  if (next) sequence.next = { title: next.title, exercise: next.exercise };
+  if (!previous) return sequence;
+  sequence.previous = { title: previous.title, exercise: previous.exercise };
+  // Null pins the absence of a published predecessor, including on a later retry.
+  if (pinned === null) return sequence;
+  const [row] = await ctx.db
+    .select({ id: lessons.id, content: lessons.content })
+    .from(lessons)
+    .where(
+      and(
+        eq(lessons.ownerId, ctx.ownerId),
+        eq(lessons.projectId, projectId),
+        eq(lessons.skillId, previous.skillId),
+        eq(lessons.source, { kind: 'skill', skillId: previous.skillId }),
+        pinned ? eq(lessons.id, pinned) : undefined,
+      ),
+    )
+    .orderBy(desc(lessons.createdAt), desc(lessons.id))
+    .limit(1);
+  if (pinned && !row) throw new AppError('not_found');
+  if (row) {
+    const course = lessonSchema.parse(row.content);
+    sequence.previous.lesson = {
+      id: row.id,
+      teaching: course.steps.map(({ title, body, narration, diagram }) => ({
+        title,
+        body,
+        narration,
+        diagram,
+      })),
+      questions: [
+        ...course.practice,
+        ...course.steps.flatMap((s) => (s.check ? [s.check] : [])),
+      ].map((q) => (q.kind === 'single_choice' ? [q.prompt, ...q.options].join('\n') : q.prompt)),
+    };
+  }
+  return sequence;
+}
 
 async function findingInput(
   ctx: ServiceContext,
@@ -83,7 +143,8 @@ export async function resolveLesson(
   ctx: ServiceContext,
   projectId: string,
   source: LessonSource,
-  inputVersion: 1 | 2 | 3 = 3,
+  inputVersion: 1 | 2 | 3 | 4 = 4,
+  previousLessonId?: string | null,
 ) {
   const project = await readProject(ctx, projectId);
   if (!project) throw new AppError('not_found');
@@ -95,17 +156,22 @@ export async function resolveLesson(
   const curriculum = snapshot && projectCurriculum(snapshot.plan, snapshot.bank, project.id);
   const role = curriculum?.role ?? (await roleForProject(project));
   const cards = await loadKnowledgeCards(role);
-  const topic =
-    source.kind === 'skill' &&
-    curriculum?.areas.flatMap((a) => a.topics).find((t) => t.skillId === origin.skillId);
-  let goal = inputVersion === 3 ? project.intakeGoal?.trim() : undefined;
+  const topics = curriculum?.areas.flatMap((area) => area.topics) ?? [];
+  const index =
+    source.kind === 'skill' ? topics.findIndex((t) => t.skillId === origin.skillId) : -1;
+  const topic = topics[index];
+  const sequence =
+    topic && inputVersion === 4
+      ? await lessonSequence(ctx, projectId, topics, index, previousLessonId)
+      : undefined;
+  let goal = inputVersion >= 3 ? project.intakeGoal?.trim() : undefined;
   // Remove inline résumé and JD excerpts identified during intake from the learner's request.
   for (const excerpt of [snapshot?.plan.resumeExcerpt, snapshot?.plan.jdExcerpt]) {
     if (goal && excerpt) goal = goal.replaceAll(excerpt, '').trim();
   }
   const route =
     topic && snapshot
-      ? { ...topic, learningGoal: snapshot.plan.summary, learnerGoal: goal }
+      ? { ...topic, learningGoal: snapshot.plan.summary, learnerGoal: goal, sequence }
       : undefined;
   const input = prepareLesson(role, cards, origin.skillId, origin.feedback, route);
   if (!input) throw new AppError('not_found');
@@ -128,6 +194,14 @@ export async function resolveLesson(
             : [
                 judgmentPrompt.version,
                 generationParams('lesson.plan', 'json_object'),
+                ...(inputVersion === 4
+                  ? [
+                      choiceSolutionPrompt.version,
+                      generationParams('lesson.solve_choice', 'json_object'),
+                      choiceCheckPrompt.version,
+                      generationParams('lesson.check_choice', 'json_object'),
+                    ]
+                  : []),
                 transferPrompt.version,
                 generationParams('lesson.transfer', 'json_object'),
                 lessonPrompt.version,
@@ -144,16 +218,23 @@ export async function resolveLesson(
   ]);
   // An already authored draft can finish under a newer audit budget without silently switching its sources.
   const sourceHash = digest([...identifiers, input.materials, input.retrieval]);
-  return { input, basis, sourceHash, taskId: origin.taskId, roleVersion: role.version };
+  return {
+    input,
+    basis,
+    sourceHash,
+    previousLessonId: sequence?.previous?.lesson?.id ?? null,
+    taskId: origin.taskId,
+    roleVersion: role.version,
+  };
 }
 
 export async function requestLesson(ctx: ServiceContext, projectId: string, source: LessonSource) {
   source = lessonSourceSchema.parse(source);
-  const { basis, sourceHash } = await resolveLesson(ctx, projectId, source);
+  const { basis, sourceHash, previousLessonId } = await resolveLesson(ctx, projectId, source);
   const id = await enqueueJob(ctx, {
     type: lessonJobType,
     idempotencyKey: basis,
-    payload: { projectId, source, basis, version: 3, sourceHash },
+    payload: { projectId, source, basis, version: 4, sourceHash, previousLessonId },
     maxAttempts: 2,
   });
   await retryFailedJob(ctx, lessonJobType, id);

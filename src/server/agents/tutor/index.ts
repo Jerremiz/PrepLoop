@@ -1,3 +1,4 @@
+import type { LessonDiagram } from '../../../lib/lesson';
 import { generateStructured } from '../../ai';
 import type { CallContext } from '../../ai/call-record';
 import type { JudgmentPlan } from './judgment';
@@ -10,10 +11,26 @@ import {
 } from './prompts';
 import { lessonAuditSchema, tutorSchema, type LessonDraft, type LessonAudit } from './schema';
 
+export interface RouteNeighbor {
+  title: string;
+  exercise: string;
+}
+export interface LessonSequence {
+  previous?: RouteNeighbor & {
+    lesson?: {
+      id: string;
+      teaching: { title: string; body: string; narration: string; diagram?: LessonDiagram }[];
+      questions: string[];
+    };
+  };
+  next?: RouteNeighbor;
+}
+
 export interface LessonMaterials {
   role: string;
   skill: string;
   exercise?: string;
+  sequence?: LessonSequence;
   learningGoal?: string;
   learnerGoal?: string;
   questionReferences?: string[];
@@ -122,27 +139,30 @@ export function auditLesson(
     ...draft.steps.flatMap((step) => (step.check ? [step.check] : [])),
     ...draft.practice,
   ];
-  const fields = [
-    draft.title,
-    ...draft.objectives,
-    ...draft.steps.flatMap((step) => [
-      step.title,
-      step.body,
-      step.narration,
-      ...(step.diagram
-        ? [
-            step.diagram.caption,
-            step.diagram.kind === 'mermaid' ? step.diagram.code : JSON.stringify(step.diagram),
-          ]
-        : []),
-    ]),
-    ...questions.flatMap((q) => [
-      q.prompt,
-      q.answer,
-      q.explanation,
-      ...(q.kind === 'single_choice' ? q.options : []),
-    ]),
-  ];
+  const draftFields = new Map<string, string>([['title', draft.title]]);
+  draft.objectives.forEach((line, i) => draftFields.set('objective-' + (i + 1), line));
+  draft.steps.forEach((step, i) => {
+    const prefix = 'step-' + (i + 1) + '.';
+    draftFields.set(prefix + 'title', step.title);
+    draftFields.set(prefix + 'body', step.body);
+    draftFields.set(prefix + 'narration', step.narration);
+    if (step.diagram) {
+      draftFields.set(prefix + 'caption', step.diagram.caption);
+      draftFields.set(
+        prefix + 'diagram',
+        step.diagram.kind === 'mermaid' ? step.diagram.code : JSON.stringify(step.diagram),
+      );
+    }
+  });
+  questions.forEach((q, i) => {
+    const prefix = 'question-' + (i + 1) + '.';
+    draftFields.set(prefix + 'prompt', q.prompt);
+    draftFields.set(prefix + 'answer', q.answer);
+    draftFields.set(prefix + 'explanation', q.explanation);
+    if (q.kind === 'single_choice')
+      q.options.forEach((o, j) => draftFields.set(prefix + 'option-' + (j + 1), o));
+  });
+  const fields = [...draftFields.values()];
   const timingClaim = fields.some(
     (field) =>
       /缓存/.test(field) &&
@@ -154,7 +174,24 @@ export function auditLesson(
     id: 'step-' + (index + 1),
     title: step.title,
   }));
+  const reviewKinds: ('statistics' | 'population' | 'progression')[] = [];
+  if (
+    fields.some((field) =>
+      /\b[pP]\s?(?:[1-9]\d?(?:\.\d+)?|100)\b|分位|百分位|中位数|平均|均值|占比|转化率|百分[比点]|%|％/iu.test(
+        field,
+      ),
+    )
+  )
+    reviewKinds.push('statistics', 'population');
+  if (materials.sequence) reviewKinds.push('progression');
+  const reviews = reviewKinds.map((kind) => ({
+    kind,
+    field: 'step-1.narration',
+    conclusion: 'supported' as const,
+    reason: '此处讲解能用所给材料说明。',
+  }));
   const sample = {
+    ...(reviews.length > 0 && { reviews }),
     checks: materials.criteria.map((_, i) => ({
       criterion: i + 1,
       task: teachingSteps[0]!.id,
@@ -183,6 +220,23 @@ export function auditLesson(
       if (audit.checks.some((check) => check.task === null) && !audit.edits.length) {
         ctx.addIssue({ code: 'custom', message: 'A missing explanation needs a concrete edit.' });
       }
+      const reviews = audit.reviews ?? [];
+      if (
+        reviews.length !== reviewKinds.length ||
+        !reviewKinds.every((kind) => reviews.some((r) => r.kind === kind)) ||
+        reviews.some(
+          (r) =>
+            !draftFields.has(r.field) ||
+            (r.kind === 'progression' && r.field.startsWith('question-')) ||
+            (r.conclusion === 'revise' &&
+              !audit.edits.some((e) => draftFields.get(r.field)?.includes(e.quote))),
+        )
+      )
+        ctx.addIssue({
+          code: 'custom',
+          message:
+            'Review each requested kind once at a listed draft field. A revise verdict needs an edit quoting that field.',
+        });
       if (!audit.edits.every((edit) => fields.some((field) => field.includes(edit.quote)))) {
         ctx.addIssue({ code: 'custom', message: 'Quote a contiguous passage of the draft.' });
       }
@@ -190,7 +244,27 @@ export function auditLesson(
     example: sample,
     offlineOutput: () => sample,
     messages: [
-      { role: 'user', content: JSON.stringify({ materials, teachingSteps, draft, priorEdits }) },
+      {
+        role: 'user',
+        content: JSON.stringify({
+          materials: {
+            role: materials.role,
+            skill: materials.skill,
+            learnerGoal: materials.learnerGoal,
+            learningGoal: materials.learningGoal,
+            exercise: materials.exercise,
+            criteria: materials.criteria,
+            feedback: materials.feedback,
+            passages: materials.passages,
+            sequence: materials.sequence,
+          },
+          teachingSteps,
+          draft,
+          priorEdits,
+          reviewKinds,
+          fieldNames: [...draftFields.keys()],
+        }),
+      },
     ],
     ctx,
     signal,

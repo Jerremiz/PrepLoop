@@ -1,9 +1,18 @@
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
-import type { Lesson } from '@/lib/lesson';
+import { lessonPath, type Lesson } from '@/lib/lesson';
 import { Card } from '../ui/card';
 
-export function LessonOverview({ lesson, href }: { lesson: Lesson; href: string }) {
+export function LessonOverview({
+  lesson,
+  projectId,
+  lessonId,
+}: {
+  lesson: Lesson;
+  projectId: string;
+  lessonId: string;
+}) {
+  const href = lessonPath(projectId, lessonId);
   const questions = [
     ...lesson.steps.flatMap((s) => (s.check ? [s.check] : [])),
     ...lesson.practice,
@@ -34,6 +43,14 @@ export function LessonOverview({ lesson, href }: { lesson: Lesson; href: string 
             <p className="text-body leading-relaxed whitespace-pre-line">
               {lesson.target.exercise}
             </p>
+          )}
+          {lesson.previousLesson && (
+            <Link
+              className="text-meta text-primary-soft-foreground w-fit"
+              href={lessonPath(projectId, lesson.previousLesson.id) + '/overview'}
+            >
+              对照上一节 · {lesson.previousLesson.title}
+            </Link>
           )}
           <ul className="text-meta text-muted-foreground grid list-disc gap-2 ps-5">
             {(lesson.target?.criteria ?? lesson.objectives).map((item, i) => (

@@ -177,6 +177,30 @@ databaseTest(
     expect((await resolveLesson(ctx, projectId, source)).input.materials.learnerGoal).toBe(
       '准备项目经理面试，想先看示范。',
     );
+    const next = { kind: 'skill', skillId: 'open.practice2.topic1' } as const;
+    const noPredecessor = await resolveLesson(ctx, projectId, next, 4, null);
+    expect(noPredecessor.input.materials.sequence?.previous).toEqual({
+      title: task.title,
+      exercise: task.exercise,
+    });
+    const followingId = await requestLesson(ctx, projectId, next);
+    const [following] = await db.select().from(jobs).where(eq(jobs.id, followingId));
+    expect(following?.payload).toMatchObject({ version: 4, previousLessonId: id });
+    const pinned = await resolveLesson(ctx, projectId, next, 4, id);
+    expect(pinned.sourceHash).not.toBe(noPredecessor.sourceHash);
+    expect(pinned.input.materials.sequence?.previous?.lesson?.teaching[0]?.narration).toBe(
+      lesson?.content.steps[0]?.narration,
+    );
+    const oldPlan = await resolveLesson(ctx, projectId, next, 3);
+    expect(oldPlan.input.materials.sequence).toBeUndefined();
+    await expect(resolveLesson(ctx, projectId, next, 4, randomUUID())).rejects.toMatchObject({
+      code: 'not_found',
+    });
+    await runNextJob(db, 'following', handlers(new FakeLLM()));
+    const followingLesson = await readLesson(ctx, projectId, followingId);
+    expect(followingLesson?.content.previousLesson).toEqual({ id, title: task.title });
+    expect(await requestLesson(ctx, projectId, next)).toBe(followingId);
+
     const prior = await resolveLesson(ctx, projectId, source, 2);
     expect(prior.input.materials.learnerGoal).toBeUndefined();
     expect(prior.sourceHash).not.toBe((await resolveLesson(ctx, projectId, source)).sourceHash);
@@ -199,6 +223,22 @@ databaseTest(
     expect((await readLesson(ctx, projectId, legacyId))?.content.target).toEqual(
       lesson?.content.target,
     );
+    expect((await resolveLesson(ctx, projectId, next, 4, id)).sourceHash).toBe(pinned.sourceHash);
+    expect((await resolveLesson(ctx, projectId, next, 4, null)).sourceHash).toBe(
+      noPredecessor.sourceHash,
+    );
+    const otherProject = await createProject(ctx, randomUUID(), {
+      title: '另一路线',
+      roleId: 'backend',
+    });
+    const [originalProject] = await db.select().from(projects).where(eq(projects.id, projectId));
+    await db
+      .update(projects)
+      .set({ intakeSnapshot: originalProject!.intakeSnapshot })
+      .where(eq(projects.id, otherProject.id));
+    await expect(resolveLesson(ctx, otherProject.id, next, 4, id)).rejects.toMatchObject({
+      code: 'not_found',
+    });
   },
 );
 

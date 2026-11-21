@@ -22,7 +22,13 @@ export function createLessonHandler(generate?: typeof generateStructured): JobHa
       return { status: 'succeeded', step: 'saved', state: { ...job.state, lessonId: job.id } };
     let stage = job.step;
     try {
-      const resolved = await resolveLesson(ctx, projectId, source, parsed.data.version ?? 1);
+      const resolved = await resolveLesson(
+        ctx,
+        projectId,
+        source,
+        parsed.data.version ?? 1,
+        parsed.data.version === 4 ? parsed.data.previousLessonId : undefined,
+      );
       const inputsMatch = parsed.data.sourceHash
         ? resolved.sourceHash === parsed.data.sourceHash
         : resolved.basis === basis;
@@ -33,18 +39,28 @@ export function createLessonHandler(generate?: typeof generateStructured): JobHa
           ? planCheckpointSchema.parse(job.state)
           : undefined;
       if (!resumed) await checkpoint({ step: 'generating', state: {} });
-      const { content, call, initial, audit, finalAudit, revisions, plan, transfer } =
-        await runLesson(
-          resolved.input,
-          { ...ctx, related: { type: 'lesson', id: job.id } },
-          signal,
-          generate,
-          resumed,
-          async (step, state) => {
-            await checkpoint({ step, state });
-            stage = step;
-          },
-        );
+      const {
+        content,
+        call,
+        initial,
+        audit,
+        finalAudit,
+        revisions,
+        plan,
+        transfer,
+        solution,
+        choiceCheck,
+      } = await runLesson(
+        resolved.input,
+        { ...ctx, related: { type: 'lesson', id: job.id } },
+        signal,
+        generate,
+        resumed,
+        async (step, state) => {
+          await checkpoint({ step, state });
+          stage = step;
+        },
+      );
       const published = {
         ...saved,
         state: {
@@ -55,6 +71,8 @@ export function createLessonHandler(generate?: typeof generateStructured): JobHa
           revisions,
           ...(plan && { plan }),
           ...(transfer && { transfer }),
+          ...(solution && { solution }),
+          ...(choiceCheck && { choiceCheck }),
         },
       };
       await ctx.db.transaction(async (db) => {

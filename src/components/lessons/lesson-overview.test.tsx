@@ -30,7 +30,7 @@ it('puts the saved route, actual teaching and optional question together without
     sourcePassageIds: [],
   };
   const render = (sample: Lesson) =>
-    renderToStaticMarkup(<LessonOverview lesson={sample} href="/lesson" />);
+    renderToStaticMarkup(<LessonOverview lesson={sample} projectId="project" lessonId="course" />);
   const html = render(lesson);
   for (const value of [
     lesson.independentJudgment!,
@@ -39,6 +39,9 @@ it('puts the saved route, actual teaching and optional question together without
     q.prompt,
   ])
     expect(html).toContain(value);
+  expect(render({ ...lesson, previousLesson: { id: 'prior', title: '上一课' } })).toContain(
+    '/projects/project/lessons/prior/overview',
+  );
   expect(html).not.toMatch(/隐藏答案|隐藏解析/);
   expect(
     render({ ...lesson, independentJudgment: undefined, target: undefined, steps: [] }),

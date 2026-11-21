@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { jobProgressSchema } from '../../jobs/types';
 import { createModelAdapter } from '../../ai/model';
 import { FakeLLM } from '../../ai/fake';
 import { loadRoleConfig } from '../../content/load-role-config';
@@ -347,6 +348,10 @@ it('plans before authoring, then keeps only an independently justified question 
         ctx,
         undefined,
         createModelAdapter(transport, 'fake').generateStructured,
+        undefined,
+        async (step, state) => {
+          jobProgressSchema.parse({ step, state });
+        },
       );
       expect(requests.mock.calls.map(([r]) => r.purpose)).toEqual([
         'lesson.plan',
@@ -357,6 +362,10 @@ it('plans before authoring, then keeps only an independently justified question 
       expect(requests.mock.calls[0]![0].messages[0]!.content).not.toMatch(
         /questionReferences|passages|requirements/,
       );
+      const auditMaterials = JSON.parse(requests.mock.calls[2]![0].messages[0]!.content).materials;
+      expect(auditMaterials).not.toHaveProperty('questionReferences');
+      expect(auditMaterials).not.toHaveProperty('requirements');
+      expect(auditMaterials.criteria).toEqual(input.materials.criteria);
       const transferInput = requests.mock.calls.at(-1)![0].messages[0]!.content;
       expect(transferInput).not.toMatch(/仅供评阅|differentDecision|changedEvidence/);
       expect(transferInput).toContain(q.prompt);
@@ -395,5 +404,107 @@ it('plans before authoring, then keeps only an independently justified question 
     );
     expect(readOnly.content.steps.some((s) => s.check)).toBe(false);
     expect(readOnly.content.practice).toHaveLength(0);
+  }
+});
+
+it('withholds a choice when the blind reviewer independently selects a different option', async () => {
+  const input = prepareLesson(
+    await loadRoleConfig('backend'),
+    [],
+    'backend.cache.invalidation',
+    null,
+  )!;
+  const ctx = { evalRunId: 'unit', recordCall: vi.fn() };
+  const plain = await runLesson(
+    input,
+    ctx,
+    undefined,
+    createModelAdapter(new FakeLLM(), 'fake').generateStructured,
+  );
+  const q = {
+    kind: 'single_choice' as const,
+    prompt: '新记录出现冲突，先确认哪里？',
+    options: ['来源', '日期'],
+    answer: '来源',
+    explanation: '未公开题解',
+  };
+  const draft = { ...plain.initial.output, practice: [q] };
+  const result = {
+    verdict: 'keep',
+    taughtDecision: '示范读取一份记录。',
+    testedDecision: '找出冲突的来源。',
+    evidenceQuote: '新记录出现冲突',
+    reason: '条件改变。',
+  };
+  const variation = { changedEvidence: '两个记录冲突。', differentDecision: '需要选择信息源。' };
+  for (const selectedOption of [1, 2]) {
+    const fake = new FakeLLM({
+      'lesson.transfer': [{ content: JSON.stringify({ ...result, selectedOption }) }],
+    });
+    const send = vi.spyOn(fake, 'complete');
+    const outcome = await runLesson(
+      input,
+      ctx,
+      undefined,
+      createModelAdapter(fake, 'fake').generateStructured,
+      {
+        initial: { ...plain.initial, output: draft },
+        plan: { ...plain.plan!, output: { ...plain.plan!.output, variation } },
+        audit: plain.audit,
+        transfer: { output: { ...result, verdict: 'keep' }, call: plain.audit.call },
+      },
+      async (step, state) => {
+        jobProgressSchema.parse({ step, state });
+      },
+    );
+    expect(outcome.content.practice).toHaveLength(selectedOption === 1 ? 1 : 0);
+    expect(send.mock.calls.map(([request]) => request.purpose)).toEqual([
+      'lesson.solve_choice',
+      'lesson.transfer',
+      ...(selectedOption === 1 ? ['lesson.check_choice'] : []),
+    ]);
+    expect(JSON.parse(send.mock.calls[0]![0].messages[0]!.content)).toEqual({ question: q.prompt });
+    const inspected = JSON.parse(send.mock.calls[1]![0].messages[0]!.content);
+    expect(inspected.blindSolution).toEqual(outcome.solution!.output);
+    expect(inspected).not.toHaveProperty('answer');
+    expect(send.mock.calls[1]![0].messages[0]!.content).not.toContain('未公开题解');
+    const resumed = await runLesson(
+      input,
+      ctx,
+      undefined,
+      createModelAdapter(
+        new FakeLLM({
+          'lesson.solve_choice': [],
+          'lesson.transfer': [],
+          'lesson.check_choice': [],
+        }),
+        'fake',
+      ).generateStructured,
+      outcome,
+    );
+    if (selectedOption === 1) {
+      const retry = new FakeLLM({
+        'lesson.solve_choice': [],
+        'lesson.transfer': [],
+        'lesson.check_choice': [
+          {
+            content: JSON.stringify({
+              verdict: 'conflict',
+              reason: '比较的对象不同。',
+              optionQuote: '来源',
+            }),
+          },
+        ],
+      });
+      const reviewed = await runLesson(
+        input,
+        ctx,
+        undefined,
+        createModelAdapter(retry, 'fake').generateStructured,
+        { ...outcome, choiceCheck: undefined },
+      );
+      expect(reviewed.content.practice).toEqual([]);
+    }
+    expect(resumed.content).toEqual(outcome.content);
   }
 });

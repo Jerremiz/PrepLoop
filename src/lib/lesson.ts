@@ -129,6 +129,7 @@ export const stepSchema = z.strictObject({
 export const lessonSchema = z.strictObject({
   skillId: text,
   independentJudgment: short.optional(),
+  previousLesson: z.strictObject({ id: z.uuid(), title: text }).optional(),
   target: z.strictObject({ exercise: text, criteria: z.array(text).min(1) }).optional(),
   title: text.max(100),
   objectives: z.array(short).min(1).max(4),

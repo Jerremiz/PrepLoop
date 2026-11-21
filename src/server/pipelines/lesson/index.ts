@@ -3,6 +3,10 @@ import { lessonSchema } from '../../../lib/lesson';
 import { auditLesson, generateLesson, type LessonMaterials } from '../../agents/tutor';
 import {
   checkTransfer,
+  checkChoice,
+  choiceCheckSchema,
+  choiceSolutionSchema,
+  solveChoice,
   judgmentPlanSchema,
   planJudgment,
   transferSchema,
@@ -25,6 +29,7 @@ export function prepareLesson(
     criteria: string[];
     learningGoal: string;
     learnerGoal?: string;
+    sequence?: LessonMaterials['sequence'];
     catalogSkill: string | null;
   },
 ) {
@@ -70,6 +75,7 @@ export function prepareLesson(
       learningGoal: route.learningGoal,
       ...(route.learnerGoal && { learnerGoal: route.learnerGoal }),
       exercise: route.exercise,
+      ...(route.sequence && { sequence: route.sequence }),
       questionReferences: role.questionTemplates
         .filter((q) => !q.deprecated && q.skillIds.includes(skillId))
         .slice(0, 2)
@@ -106,6 +112,8 @@ export class LessonQualityError extends Error {}
 export const lessonProgressSchema = z.object({
   plan: planned.optional(),
   transfer: reviewedQuestion.optional(),
+  choiceCheck: z.object({ output: choiceCheckSchema, call: callSchema }).optional(),
+  solution: z.object({ output: choiceSolutionSchema, call: callSchema }).optional(),
   initial: authored,
   revised: authored.optional(),
   audit: audited.optional(),
@@ -211,14 +219,27 @@ export async function runLesson(
   const { output, call } = final;
   const question = output.practice[0] ?? output.steps.find((s) => s.check)?.check;
   let transfer = previous?.transfer;
-  if (question && plan?.output.variation && !transfer) {
-    await save('checking_practice', { initial, audit, revisions });
+  let solution = previous?.solution;
+  // A legacy review may have kept a choice without solving it independently.
+  const needsChoiceCheck =
+    question?.kind === 'single_choice' &&
+    transfer?.output.verdict === 'keep' &&
+    (!solution || transfer.output.selectedOption === undefined);
+  if (question && plan?.output.variation && (!transfer || needsChoiceCheck)) {
+    await save('checking_practice', { initial, audit, revisions, ...(solution && { solution }) });
+    if (question.kind === 'single_choice' && !solution) {
+      const result = await solveChoice(question.prompt, ctx, signal, generate);
+      solution = { output: result.output, call: callSchema.parse(result) };
+      await save('checking_practice', { initial, audit, revisions, ...(solution && { solution }) });
+    }
     const result = await checkTransfer(
       {
         judgment: plan.output.judgment,
         learnerGoal: input.materials.learnerGoal,
         exercise: input.materials.exercise,
         criteria: input.materials.criteria,
+        sequence: input.materials.sequence,
+        blindSolution: solution?.output,
       },
       output,
       question,
@@ -227,9 +248,51 @@ export async function runLesson(
       generate,
     );
     transfer = { output: result.output, call: callSchema.parse(result) };
-    await save('publishing', { initial, audit, revisions, transfer });
+    await save('checking_practice', {
+      initial,
+      audit,
+      revisions,
+      transfer,
+      ...(solution && { solution }),
+    });
   }
-  const keepPractice = !plan || transfer?.output.verdict === 'keep';
+  const selectedOption = transfer?.output.selectedOption;
+  const agreesWithKey =
+    question?.kind !== 'single_choice' ||
+    (selectedOption != null && question.options[selectedOption - 1] === question.answer);
+  let choiceCheck = previous?.choiceCheck;
+  if (
+    question?.kind === 'single_choice' &&
+    solution &&
+    transfer?.output.verdict === 'keep' &&
+    agreesWithKey &&
+    !choiceCheck
+  ) {
+    const result = await checkChoice(
+      question.prompt,
+      question.answer,
+      solution.output,
+      ctx,
+      signal,
+      generate,
+    );
+    choiceCheck = { output: result.output, call: callSchema.parse(result) };
+  }
+  if (transfer)
+    await save('publishing', {
+      initial,
+      audit,
+      revisions,
+      transfer,
+      ...(solution && { solution }),
+      ...(choiceCheck && { choiceCheck }),
+    });
+  const keepPractice =
+    !plan ||
+    (plan.output.variation !== null &&
+      transfer?.output.verdict === 'keep' &&
+      agreesWithKey &&
+      (question?.kind !== 'single_choice' || choiceCheck?.output.verdict === 'consistent'));
   const steps = output.steps.map(({ sourceNumbers, check, ...step }, i) => ({
     ...(keepPractice && check && { check }),
     ...step,
@@ -238,7 +301,11 @@ export async function runLesson(
       ...new Set(sourceNumbers.map((n) => input.retrieval.hits[n - 1]!.passageId)),
     ],
   }));
+  const previousTopic = input.materials.sequence?.previous;
   const content = lessonSchema.parse({
+    ...(previousTopic?.lesson && {
+      previousLesson: { id: previousTopic.lesson.id, title: previousTopic.title },
+    }),
     ...output,
     ...(plan && { independentJudgment: plan.output.judgment }),
     practice: keepPractice ? output.practice : [],
@@ -249,5 +316,16 @@ export async function runLesson(
     steps,
     sourcePassageIds: [...new Set(steps.flatMap((s) => s.sourcePassageIds))],
   });
-  return { content, call, initial, audit, finalAudit, revisions, plan, transfer };
+  return {
+    content,
+    call,
+    initial,
+    audit,
+    finalAudit,
+    revisions,
+    plan,
+    transfer,
+    solution,
+    choiceCheck,
+  };
 }
