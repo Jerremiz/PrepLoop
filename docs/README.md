@@ -12,5 +12,6 @@
 | [open-questions.md](open-questions.md) | 需要组员决定的问题 | 决定后更新状态 |
 | [decisions/](decisions/README.md) | 架构决策记录（ADR） | 只追加 |
 | [openmaic-reference.md](openmaic-reference.md) | OpenMAIC 中的反例与不适用设计（默认不需要读） | — |
+| [学习与面试体验优化方案](learning-experience-proposal.md) | 三阶段体验、缓存对照、教学语气与分批验收 | 讨论稿，互动课件扩展实施前单独审 ADR |
 
 阅读顺序建议：新成员先看 [background/project-brief.md](background/project-brief.md) 和 [background/implementation-plan.md](background/implementation-plan.md)，再看 architecture → data-model → roadmap。
