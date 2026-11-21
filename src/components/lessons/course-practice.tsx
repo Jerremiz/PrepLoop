@@ -2,7 +2,8 @@
 
 import { Check, ChevronDown } from 'lucide-react';
 import { useActionState, useId, useRef, useState } from 'react';
-import type { PracticeItem } from '@/lib/lesson';
+import Link from 'next/link';
+import type { PresentedQuestion } from './question-presentation';
 import type { PracticeAttempt, PracticeSubmission } from '@/lib/classroom';
 import { Button } from '../ui/button';
 
@@ -13,7 +14,7 @@ export function CoursePractice({
   attempts,
   submit,
 }: {
-  question: PracticeItem;
+  question: PresentedQuestion;
   itemIndex: number;
   attempts: PracticeAttempt[];
   submit: (input: PracticeSubmission) => Promise<Result>;
@@ -113,14 +114,26 @@ export function CoursePractice({
           </div>
         </details>
       )}
-      <details className="group text-meta">
-        <summary className="text-primary-soft-foreground flex w-fit cursor-pointer list-none items-center gap-1 py-1 font-medium">
+      {question.solution ? (
+        <section
+          id={'practice-answer-' + (itemIndex + 1)}
+          className="text-meta grid scroll-mt-4 gap-2"
+        >
+          <h3 className="font-medium">参考答案与解析</h3>
+          <p className="whitespace-pre-line">{question.solution.answer}</p>
+          <p className="text-muted-foreground whitespace-pre-line">
+            {question.solution.explanation}
+          </p>
+        </section>
+      ) : (
+        <Link
+          className="text-meta text-primary-soft-foreground w-fit py-1 font-medium underline underline-offset-2"
+          href={'?step=practice&answer=' + (itemIndex + 1) + '#practice-answer-' + (itemIndex + 1)}
+          prefetch={false}
+        >
           查看参考答案与解析
-          <ChevronDown aria-hidden className="size-4 group-open:rotate-180" />
-        </summary>
-        <p className="mt-2 whitespace-pre-line">{question.answer}</p>
-        <p className="text-muted-foreground mt-2 whitespace-pre-line">{question.explanation}</p>
-      </details>
+        </Link>
+      )}
     </section>
   );
 }

@@ -2,7 +2,7 @@
 
 import { MessageCircle, Send } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   classroomCitationNumbers,
   chatEvent,
@@ -44,12 +44,14 @@ export function ClassroomChat({
   chapters,
   initial,
   sources,
+  hintFor,
 }: {
   target: CourseTarget;
   stepId: string;
   chapters: { id: string; title: string }[];
   initial: ClassroomMessage[];
   sources: { passageId: string; number: number }[];
+  hintFor?: string;
 }) {
   const router = useRouter();
   const [local, setLocal] = useState<ClassroomMessage[]>([]);
@@ -62,9 +64,7 @@ export function ClassroomChat({
   const stored = new Set(initial.map((m) => m.turnId));
   const history = [...initial, ...local.filter((m) => !stored.has(m.turnId))];
 
-  async function send(e: FormEvent) {
-    e.preventDefault();
-    const question = draft.trim();
+  async function send(question: string) {
     if (!question || request.current) return;
     const turnId =
       retry.current?.question === question ? retry.current.turnId : crypto.randomUUID();
@@ -100,7 +100,7 @@ export function ClassroomChat({
           },
         ]);
       });
-      setDraft('');
+      if (question === draft.trim()) setDraft('');
       retry.current = null;
       router.refresh();
     } catch {
@@ -139,7 +139,13 @@ export function ClassroomChat({
           ))}
         </ol>
       )}
-      <form onSubmit={send} className="grid gap-2">
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void send(draft.trim());
+        }}
+        className="grid gap-2"
+      >
         <label htmlFor="classroom-question" className="text-meta font-medium">
           问问这一课
         </label>
@@ -153,15 +159,32 @@ export function ClassroomChat({
           placeholder="哪个步骤还想再听一个例子？"
           className="border-input bg-background text-body w-full resize-y rounded-lg border px-3 py-2"
         />
-        <Button
-          type="submit"
-          size="sm"
-          className="justify-self-end"
-          disabled={streaming !== null || !draft.trim()}
-        >
-          <Send aria-hidden />
-          {streaming !== null ? '正在回答…' : '发送问题'}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {hintFor && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={streaming !== null}
+              onClick={() =>
+                void send(
+                  '我卡在这道题：' + hintFor + ' 请给我一条线索，让我自己试一下，先别揭晓答案。',
+                )
+              }
+            >
+              给我一点提示
+            </Button>
+          )}
+          <Button
+            type="submit"
+            size="sm"
+            className="ml-auto"
+            disabled={streaming !== null || !draft.trim()}
+          >
+            <Send aria-hidden />
+            {streaming !== null ? '正在回答…' : '发送问题'}
+          </Button>
+        </div>
       </form>
       {streaming !== null && (
         <div className="bg-muted rounded-item grid gap-1 p-3">

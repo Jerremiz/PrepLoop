@@ -9,7 +9,8 @@ import { Card } from '../ui/card';
 
 type Chapter = { id: string; title: string };
 function stepUrl(id: string, anchor = 'lesson-step') {
-  return '?step=' + encodeURIComponent(id) + '#' + anchor;
+  const reveal = anchor === 'lesson-diagram' ? '&explain=1' : '';
+  return '?step=' + encodeURIComponent(id) + reveal + '#' + anchor;
 }
 export function LessonReader({
   chapters,
@@ -29,10 +30,12 @@ export function LessonReader({
   useEffect(() => {
     // Keep the diagram and practice bookmarks from the original single-page reader.
     const url = new URL(window.location.href);
-    if (url.searchParams.has('step')) return;
-    if (url.hash === '#practice') window.location.replace(stepUrl('practice', 'practice'));
-    if (url.hash === '#lesson-diagram' && firstDiagram)
-      window.location.replace(stepUrl(firstDiagram, 'lesson-diagram'));
+    if (url.hash === '#practice' && !url.searchParams.has('step'))
+      window.location.replace(stepUrl('practice', 'practice'));
+    if (url.hash === '#lesson-diagram' && firstDiagram && !url.searchParams.has('explain'))
+      window.location.replace(
+        stepUrl(url.searchParams.get('step') ?? firstDiagram, 'lesson-diagram'),
+      );
   }, [firstDiagram]);
   const current = chapters[at]!;
   const previous = chapters[at - 1];
@@ -58,6 +61,7 @@ export function LessonReader({
         {firstDiagram && (
           <Link
             href={stepUrl(firstDiagram, 'lesson-diagram')}
+            prefetch={false}
             className="text-primary-soft-foreground inline-flex min-h-6 shrink-0 items-center gap-1"
           >
             <BookOpen aria-hidden className="size-4" />
@@ -135,6 +139,7 @@ export function LessonReader({
         {firstDiagram && (
           <Link
             href={stepUrl(firstDiagram, 'lesson-diagram')}
+            prefetch={false}
             className="text-meta text-primary-soft-foreground inline-flex min-h-6 w-fit items-center gap-2"
           >
             <BookOpen aria-hidden className="size-4" />

@@ -14,13 +14,16 @@ export default async function LessonPage({
   const { projectId, lessonId } = ids.data;
   const view = await lessonWorkspace(ctx, projectId, lessonId);
   if (!view) notFound();
+  const query = await searchParams;
   return view.kind === 'job' ? (
     <LessonGenerationStatus projectId={projectId} view={view} />
   ) : (
     <LessonContent
       projectId={projectId}
       lessonId={lessonId}
-      selected={(await searchParams).step}
+      selected={query.step}
+      practiceAnswer={query.answer}
+      explain={query.explain === '1'}
       view={view}
     />
   );

@@ -4,7 +4,7 @@ import { lessons } from '../db/schema';
 import { AppError } from '../errors';
 import { JobFailure } from '../jobs/types';
 import type { JobHandler } from '../jobs/worker';
-import { runLesson } from '../pipelines/lesson';
+import { LessonQualityError, lessonProgressSchema, runLesson } from '../pipelines/lesson';
 import { lessonJobPayload, readLesson, resolveLesson } from './lessons';
 
 export function createLessonHandler(generate?: typeof generateStructured): JobHandler {
@@ -13,20 +13,41 @@ export function createLessonHandler(generate?: typeof generateStructured): JobHa
     if (!parsed.success) throw new JobFailure('lesson_invalid_input', false);
     const { projectId, source, basis } = parsed.data;
     const saved = { step: 'saved', state: { lessonId: job.id } };
-    const done = { status: 'succeeded', ...saved } as const;
-    if (await readLesson(ctx, projectId, job.id)) return done;
+    if (await readLesson(ctx, projectId, job.id))
+      return { status: 'succeeded', step: 'saved', state: { ...job.state, lessonId: job.id } };
+    let stage = job.step;
     try {
-      const resolved = await resolveLesson(ctx, projectId, source);
-      if (resolved.basis !== basis) throw new JobFailure('lesson_inputs_changed', false);
-      await checkpoint({ step: 'generating', state: {} });
-      const { content, call } = await runLesson(
+      const resolved = await resolveLesson(
+        ctx,
+        projectId,
+        source,
+        parsed.data.version === undefined,
+      );
+      const inputsMatch = parsed.data.sourceHash
+        ? resolved.sourceHash === parsed.data.sourceHash
+        : resolved.basis === basis;
+      if (!inputsMatch) throw new JobFailure('lesson_inputs_changed', false);
+      const resumed = ['auditing', 'revising', 'publishing'].includes(job.step)
+        ? lessonProgressSchema.parse(job.state)
+        : undefined;
+      if (!resumed) await checkpoint({ step: 'generating', state: {} });
+      const { content, call, initial, audit, finalAudit, revisions } = await runLesson(
         resolved.input,
         { ...ctx, related: { type: 'lesson', id: job.id } },
         signal,
         generate,
+        resumed,
+        async (step, state) => {
+          await checkpoint({ step, state });
+          stage = step;
+        },
       );
+      const published = {
+        ...saved,
+        state: { ...saved.state, initial, audit, finalAudit, revisions },
+      };
       await ctx.db.transaction(async (db) => {
-        await checkpoint(saved, db);
+        await checkpoint(published, db);
         await db.insert(lessons).values({
           id: job.id,
           ownerId: ctx.ownerId,
@@ -42,14 +63,17 @@ export function createLessonHandler(generate?: typeof generateStructured): JobHa
           idempotencyKey: basis,
         });
       });
-      return done;
+      return { status: 'succeeded', ...published };
     } catch (error) {
+      if (error instanceof LessonQualityError) throw new JobFailure('lesson_quality_review', false);
       if (error instanceof AppError) throw new JobFailure('lesson_source_missing', false);
       if (error instanceof ModelCallError)
         throw new JobFailure(
           'lesson_' + error.code,
-          error.code === 'provider_error' &&
-            (error.httpStatus === null || error.httpStatus === 429 || error.httpStatus >= 500),
+          (error.code === 'provider_error' &&
+            (error.httpStatus === null || error.httpStatus === 429 || error.httpStatus >= 500)) ||
+            ((stage === 'auditing' || stage === 'revising') &&
+              (error.code === 'truncated' || error.code === 'invalid_schema')),
         );
       throw error;
     }

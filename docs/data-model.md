@@ -27,7 +27,7 @@
 | `accounts` | `id`, `owner_id`, `provider_id`, `account_id`, `password_hash?`, 凭据字段、时间戳 | Better Auth 的认证凭据。`(provider_id, account_id)` 唯一，邮箱密码方式保存密码哈希。 |
 | `sessions` | `id`, `owner_id`, `token`, `expires_at`, `ip_address?`, `user_agent?`, 时间戳 | `token` 唯一。认证库验证会话后，服务端使用它所属用户的 UUID。退出时撤销当前会话。 |
 | `verifications` | `id`, `identifier`, `value`, `expires_at`, 时间戳 | 认证库内部的临时验证记录，按 `identifier` 检索，可在用户建立前产生。 |
-| `projects` | `id`, `owner_id`, `title`, `role_id`, `role_config_version`, `current_resume_id?`, `current_jd_id?`, `archived_at?`, 时间戳 | 岗位配置版本由服务端从岗位目录读取。对话式项目另存 intake_goal、role_label、intake_snapshot。快照生成后固定，含本次路线、匹配的岗位配置副本、模型和 PromptRef。旧项目这三列为空。两个当前版本指针各自指向本项目的一份资料，早期项目的指针初始为空。 |
+| `projects` | `id`, `owner_id`, `title`, `role_id`, `role_config_version`, `current_resume_id?`, `current_jd_id?`, `archived_at?`, 时间戳 | 岗位配置版本由服务端从岗位目录读取。对话式项目另存 intake_goal、role_label、intake_snapshot。快照生成后固定，含本次路线、匹配的岗位配置副本、模型和 PromptRef。新路线的 model、promptRef 归属独立规划，matching 的 model、promptRef 记录后置的岗位与技能匹配。旧快照允许缺少 matching。旧项目这三列为空。两个当前版本指针各自指向本项目的一份资料，早期项目的指针初始为空。 |
 | `project_documents` | `id`, `owner_id`, `project_id`, `kind`（`resume` / `job_description`）, `version_no`, `text`, `source_asset_id?`, `source_name?`, `created_at` | 每个项目的两类资料分别从 1 编号。上传版本同时保存提取的正文、原文件引用和文件名，粘贴版本只保存正文。 |
 
 保存资料时，事务锁定所属项目行，追加新版本、登记上传原件并移动对应的当前指针。唯一约束覆盖所属用户、项目、资料种类和版本号。指针和原文件引用通过复合外键核对所属用户和项目。同一表单重试会复用已保存的版本。项目主页仅查询当前版本摘要，历史正文按所属用户、项目、种类和版本 ID 查询。
@@ -89,7 +89,7 @@
 | 表 | 关键字段 | 说明 |
 | --- | --- | --- |
 | `learning_tasks` | `owner_id`, `project_id`, `skill_id`, `origin`(`checklist`/`finding`), `origin_finding_id?`, `activity`(`learn`/`re_answer`/`supply_facts`/`clarify`), `status`, `retake_interview_id?` | 复盘发布时每条有后续行动的反馈生成一个 `pending` 任务，保存 `instruction`。短课通过 `lessons.learning_task_id` 回查这项任务。 |
-| `lessons` | `owner_id`, `project_id`, `skill_id`, `learning_task_id?`, `source`, `role_config_version`, `content`, `retrieval`, `prompt_ref`, `model`, `idempotency_key` | 完成时写入，ID 与后台任务相同。任务状态由 `jobs` 保存。来源为技能或复盘反馈，来源任务的复合外键核对账户与项目。JSON 正文包含每步和整课引用的段落 ID、随堂题和课后练习，`retrieval` 保存当时的检索快照。账户内幂等键唯一。 |
+| `lessons` | `owner_id`, `project_id`, `skill_id`, `learning_task_id?`, `source`, `role_config_version`, `content`, `retrieval`, `prompt_ref`, `model`, `idempotency_key` | 完成时写入，ID 与后台任务相同。任务状态由 `jobs` 保存。来源为技能或复盘反馈，来源任务的复合外键核对账户与项目。JSON 正文包含每步和整课引用的段落 ID、随堂题和课后练习。路线来源的新课在 `content.target` 保存原练习 exercise 和评价点 criteria，老课与复盘来源允许没有该字段。`retrieval` 保存当时的检索快照。账户内幂等键唯一。 |
 | `lesson_step_answers` | `owner_id`, `lesson_id`, `step_id`, `response` | 每位学员在每个有随堂题的步骤保留最近一次提交。复合外键限制课程归属，重复提交更新同一行。选择题须匹配原有选项，简答题须有正文。 |
 | `lesson_messages` | `owner_id`, `lesson_id`, `turn_id`, `step_id`, `role`, `content`, `cited_passage_ids text[]`, `created_at` | 一轮问答共享 turn ID，用户问题与助教完整回答一次写入。引用按课程快照校验。以账户、课程、轮次和角色为主键。 |
 | `practice_attempts` | `owner_id`, `lesson_id`, `attempt_id`, `item_index`, `response`, `is_correct?`, `feedback`, `created_at` | 题目按不可变课程正文中 `practice` 的数组下标定位。每次新提交追加一行，同次请求重试复用结果。单选按选项判定，简答仅保存文字反馈。 |

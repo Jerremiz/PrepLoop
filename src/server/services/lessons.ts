@@ -3,9 +3,14 @@ import { and, eq, isNotNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { lessonSchema, lessonSourceSchema, type LessonSource } from '../../lib/lesson';
 import { generationParams } from '../ai/config';
-import { lessonPrompt } from '../agents/tutor/prompts';
+import {
+  lessonAuditPrompt,
+  lessonPrompt,
+  lessonRevisionPrompt,
+  lessonTimingAuditPrompt,
+} from '../agents/tutor/prompts';
 import { loadKnowledgeCards } from '../content/load-knowledge-cards';
-import { roleForProject } from './project-role';
+import { projectCurriculum, roleForProject, snapshotSchema } from './project-role';
 import { retryFailedJob } from '../db/repositories/jobs';
 import { readProject } from '../db/repositories/projects';
 import { learningTasks, lessons } from '../db/schema';
@@ -20,6 +25,8 @@ export const lessonJobPayload = z.strictObject({
   projectId: z.uuid(),
   source: lessonSourceSchema,
   basis: z.string().length(64),
+  version: z.literal(2).optional(),
+  sourceHash: z.string().length(64).optional(),
 });
 
 async function findingInput(
@@ -71,45 +78,63 @@ async function findingInput(
   };
 }
 
-export async function resolveLesson(ctx: ServiceContext, projectId: string, source: LessonSource) {
+export async function resolveLesson(
+  ctx: ServiceContext,
+  projectId: string,
+  source: LessonSource,
+  legacyJob = false,
+) {
   const project = await readProject(ctx, projectId);
   if (!project) throw new AppError('not_found');
   const origin =
     source.kind === 'finding'
       ? await findingInput(ctx, projectId, source)
       : { skillId: source.skillId, taskId: null, feedback: null };
-  const role = await roleForProject(project);
-  const input = prepareLesson(
-    role,
-    await loadKnowledgeCards(role),
-    origin.skillId,
-    origin.feedback,
-  );
+  const snapshot = project.intakeSnapshot ? snapshotSchema.parse(project.intakeSnapshot) : null;
+  const curriculum = snapshot && projectCurriculum(snapshot.plan, snapshot.bank, project.id);
+  const role = curriculum?.role ?? (await roleForProject(project));
+  const cards = await loadKnowledgeCards(role);
+  const topic =
+    source.kind === 'skill' &&
+    curriculum?.areas.flatMap((a) => a.topics).find((t) => t.skillId === origin.skillId);
+  const route = topic && snapshot ? { ...topic, learningGoal: snapshot.plan.summary } : undefined;
+  const input = prepareLesson(role, cards, origin.skillId, origin.feedback, route);
   if (!input) throw new AppError('not_found');
-  const basis = createHash('sha256')
-    .update(
-      JSON.stringify([
-        projectId,
-        source,
-        role.version,
-        role.rubricVersion,
-        lessonPrompt.version,
-        generationParams('lesson.generate', 'json_object'),
-        input.materials,
-        input.retrieval,
-      ]),
-    )
-    .digest('hex');
-  return { input, basis, taskId: origin.taskId, roleVersion: role.version };
+  const original =
+    legacyJob && route ? prepareLesson(role, cards, origin.skillId, origin.feedback) : input;
+  if (!original) throw new AppError('not_found');
+  const identifiers = [projectId, source, role.version, role.rubricVersion];
+  const digest = (parts: unknown[]) =>
+    createHash('sha256').update(JSON.stringify(parts)).digest('hex');
+  // V1 jobs predate route targets. Recompute their enqueue-time signature to authenticate the original inputs.
+  const basis = digest([
+    ...identifiers,
+    ...(legacyJob
+      ? ['5']
+      : [
+          lessonPrompt.version,
+          lessonAuditPrompt.version,
+          lessonTimingAuditPrompt.version,
+          lessonRevisionPrompt.version,
+          generationParams('lesson.audit', 'json_object'),
+          generationParams('lesson.revise', 'json_object'),
+        ]),
+    generationParams('lesson.generate', 'json_object'),
+    original.materials,
+    original.retrieval,
+  ]);
+  // An already authored draft can finish under a newer audit budget without silently switching its sources.
+  const sourceHash = digest([...identifiers, input.materials, input.retrieval]);
+  return { input, basis, sourceHash, taskId: origin.taskId, roleVersion: role.version };
 }
 
 export async function requestLesson(ctx: ServiceContext, projectId: string, source: LessonSource) {
   source = lessonSourceSchema.parse(source);
-  const { basis } = await resolveLesson(ctx, projectId, source);
+  const { basis, sourceHash } = await resolveLesson(ctx, projectId, source);
   const id = await enqueueJob(ctx, {
     type: lessonJobType,
     idempotencyKey: basis,
-    payload: { projectId, source, basis },
+    payload: { projectId, source, basis, version: 2, sourceHash },
     maxAttempts: 2,
   });
   await retryFailedJob(ctx, lessonJobType, id);

@@ -36,3 +36,4 @@
 | [0014](0014-review-supplements.md) | 单条反馈的事后补充与来源追溯 | 已接受 |
 | [0015](0015-open-role-preparation.md) | 对话式入口、项目专属准备路线与开放岗位 | 已接受 |
 | [0016](0016-review-demonstration.md) | 允许用可复算的反例核验知识错误 | 已接受 |
+| [0017](0017-goal-first-learning.md) | 面试前先确定练习，再匹配资料和审课 | 已接受 |

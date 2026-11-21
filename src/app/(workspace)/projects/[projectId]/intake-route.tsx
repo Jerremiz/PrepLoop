@@ -55,7 +55,12 @@ export function Planning({
 }
 
 export function GeneratedRoute({ projectId, snapshot }: { projectId: string; snapshot: unknown }) {
-  const { plan, bank } = snapshotSchema.parse(snapshot);
+  const { plan, bank, matching } = snapshotSchema.parse(snapshot);
+  const source = bank
+    ? matching
+      ? '先按目标规划，再匹配' + bank.name + '资料'
+      : '参考' + bank.name + '题库'
+    : '由 AI 按目标独立规划';
   const { areas } = projectCurriculum(plan, bank, projectId);
   return (
     <section
@@ -70,8 +75,7 @@ export function GeneratedRoute({ projectId, snapshot }: { projectId: string; sna
         </h2>
         <p className="text-meta text-muted-foreground">{plan.summary}</p>
         <p className="text-caption text-subtle-foreground">
-          {areas.length} 个方向 · {areas.reduce((n, a) => n + a.topics.length, 0)} 项技能 ·{' '}
-          {bank ? '参考' + bank.name + '题库' : '由 AI 按目标独立规划'}
+          {areas.length} 个方向 · {areas.reduce((n, a) => n + a.topics.length, 0)} 项技能 · {source}
         </p>
       </header>
       <ol className="grid gap-0">
@@ -100,11 +104,16 @@ export function GeneratedRoute({ projectId, snapshot }: { projectId: string; sna
                   </summary>
                   <div className="grid gap-2 py-2">
                     <p className="text-body text-muted-foreground">{t.exercise}</p>
-                    <ul className="text-meta text-muted-foreground list-disc space-y-1 pl-5">
-                      {t.criteria.map((c, k) => (
-                        <li key={k}>{c}</li>
-                      ))}
-                    </ul>
+                    <details className="text-meta text-muted-foreground">
+                      <summary className="w-fit cursor-pointer">
+                        查看评价要点（可能含参考答案）
+                      </summary>
+                      <ul className="mt-2 list-disc space-y-1 pl-5">
+                        {t.criteria.map((c, k) => (
+                          <li key={k}>{c}</li>
+                        ))}
+                      </ul>
+                    </details>
                     <div className="flex flex-wrap items-center gap-3">
                       <StartLesson
                         projectId={projectId}

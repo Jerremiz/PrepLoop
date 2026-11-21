@@ -19,6 +19,7 @@ export const snapshotSchema = z.strictObject({
   bank: roleConfigSchema.nullable(),
   promptRef: z.string(),
   model: z.string(),
+  matching: z.strictObject({ model: z.string(), promptRef: z.string() }).optional(),
 });
 export function projectCurriculum(plan: IntakePlan, bank: RoleConfig | null, projectId: string) {
   const roleId = bank?.roleId ?? 'open';
