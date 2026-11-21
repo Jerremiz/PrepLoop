@@ -8,6 +8,7 @@ import {
   type CallContext,
 } from './call-record';
 import { generationParams, type LlmPurpose } from './config';
+import { prepareLessonSchemaRetry } from './lesson-schema-retry';
 import { preparePrompt, prepareStructuredPrompt, type ModelPrompt } from './prompt';
 import { ModelCallError, type ChatMessage, type ModelRequest, type ModelTransport } from './types';
 
@@ -30,7 +31,7 @@ function requireComplete(reason: string | null, hasText: boolean) {
   if (!hasText) throw new ModelCallError('empty_content');
 }
 
-function parseOutput<S extends z.ZodType>(content: string, schema: S): z.output<S> {
+function parseOutput<S extends z.ZodType>(content: string, schema: S) {
   let json: unknown;
   try {
     json = JSON.parse(content);
@@ -38,11 +39,15 @@ function parseOutput<S extends z.ZodType>(content: string, schema: S): z.output<
     throw new ModelCallError('invalid_json');
   }
   if (json === null || typeof json !== 'object' || Array.isArray(json)) {
-    throw new ModelCallError('invalid_schema');
+    return {
+      success: false as const,
+      issues: [
+        { code: 'invalid_type', expected: 'object', path: [], message: '' },
+      ] satisfies z.core.$ZodIssue[],
+    };
   }
   const parsed = schema.safeParse(json);
-  if (!parsed.success) throw new ModelCallError('invalid_schema');
-  return parsed.data;
+  return parsed.success ? parsed : { success: false as const, issues: parsed.error.issues };
 }
 
 const retryable = new Set<ModelCallError['code']>([
@@ -55,11 +60,12 @@ const retryable = new Set<ModelCallError['code']>([
 export function createModelAdapter(transport: ModelTransport, model: string) {
   async function generateStructured<S extends z.ZodType>(input: StructuredInput<S>) {
     const { purpose, prompt, messages, schema, example, ctx, signal } = input;
-    const { system, promptRef } = prepareStructuredPrompt(prompt, schema, example);
-    const request: ModelRequest = {
+    const prepared = prepareStructuredPrompt(prompt, schema, example);
+    let promptRef = prepared.promptRef;
+    let request: ModelRequest = {
       purpose,
       model,
-      system,
+      system: prepared.system,
       messages,
       params: generationParams(purpose, 'json_object'),
       exampleJson: JSON.stringify(example),
@@ -78,7 +84,20 @@ export function createModelAdapter(transport: ModelTransport, model: string) {
         signal?.throwIfAborted();
         const content = frame.content ?? '';
         requireComplete(row.finishReason, Boolean(content.trim()));
-        output = parseOutput(content, schema);
+        const parsed = parseOutput(content, schema);
+        if (!parsed.success) {
+          if (attempt === 1 && (purpose === 'lesson.generate' || purpose === 'lesson.revise')) {
+            const retry = prepareLessonSchemaRetry(prompt, prepared.system, schema, parsed.issues);
+            request = {
+              ...request,
+              system: retry.system,
+              messages: [...messages, { role: 'user', content: retry.diagnostics }],
+            };
+            promptRef = retry.promptRef;
+          }
+          throw new ModelCallError('invalid_schema');
+        }
+        output = parsed.data;
       } catch (cause) {
         const error = callError(cause, signal);
         await finishAttempt(ctx, row, error);

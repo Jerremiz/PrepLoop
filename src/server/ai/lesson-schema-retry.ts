@@ -1,0 +1,83 @@
+import { z } from 'zod';
+import { preparePrompt, type ModelPrompt } from './prompt';
+
+// Only these application-authored refinement messages may be sent verbatim.
+const lessonRules = new Set([
+  'Open with an illustrated explanation.',
+  'Use at most one optional question across the entire lesson.',
+  'Cite only supplied passages by number.',
+  'Use unique options and the exact correct option as the answer.',
+  'Use distinct category and series names.',
+  'Each series needs one value for every category in order.',
+  'Use distinct content items and identifiers.',
+  'Show every shared item once and emphasize one of them.',
+  'The visual treatments must visibly differ.',
+]);
+
+function reason(issue: z.core.$ZodIssue): string {
+  switch (issue.code) {
+    case 'too_small':
+    case 'too_big': {
+      const measure =
+        issue.origin === 'string' ? '字符串长度' : issue.origin === 'array' ? '数组项数' : '值';
+      const limit = issue.code === 'too_small' ? issue.minimum : issue.maximum;
+      if (issue.exact) return measure + '须等于 ' + limit;
+      const sign = issue.code === 'too_small' ? '>' : '<';
+      return measure + '应 ' + sign + (issue.inclusive ? '= ' : ' ') + limit;
+    }
+    case 'invalid_type':
+      return ['string', 'number', 'int', 'boolean', 'object', 'array', 'tuple'].includes(
+        issue.expected,
+      )
+        ? '须提供 ' + issue.expected + ' 类型'
+        : '字段缺失或类型不符，请按 schema 填写';
+    case 'unrecognized_keys':
+      return '含未定义的字段，只保留 schema 列出的字段';
+    case 'invalid_union':
+    case 'invalid_value':
+      return '须选用 schema 列出的取值及对应结构';
+    case 'invalid_format':
+      return '字段格式须符合 schema 中的规定';
+    case 'custom':
+      if (issue.message === 'Invalid lesson diagram.')
+        return 'Mermaid 图未通过课程渲染校验，请改用课程支持的简单图语法';
+      if (lessonRules.has(issue.message)) return issue.message;
+  }
+  return '须符合该字段的课程约束';
+}
+
+function declaredFields(node: unknown, fields: Set<string>) {
+  if (!node || typeof node !== 'object') return;
+  if ('properties' in node && node.properties && typeof node.properties === 'object') {
+    for (const key of Object.keys(node.properties)) fields.add(key);
+  }
+  for (const child of Object.values(node)) declaredFields(child, fields);
+}
+
+export function prepareLessonSchemaRetry(
+  prompt: ModelPrompt,
+  originalSystem: string,
+  schema: z.ZodType,
+  issues: readonly z.core.$ZodIssue[],
+) {
+  const fields = new Set<string>();
+  declaredFields(z.toJSONSchema(schema, { io: 'input' }), fields);
+  const lines = issues.slice(0, 5).map((issue) => {
+    let path = '$';
+    for (const part of issue.path.slice(0, 12)) {
+      if (typeof part === 'number' && Number.isSafeInteger(part) && part >= 0)
+        path += '[' + part + ']';
+      else if (typeof part === 'string' && fields.has(part)) path += '.' + part;
+      else break;
+    }
+    return path + ' — ' + reason(issue);
+  });
+  const prepared = preparePrompt({
+    id: prompt.id + '.schema-retry',
+    version: prompt.version + '.1',
+    template:
+      originalSystem +
+      '\n\n上次课程稿未通过结构校验。参考最后一条消息中的字段位置和约束，保留原任务场景和约束，按原材料与完整 schema 重新生成完整 JSON 对象。只返回完整课程。',
+  });
+  return { ...prepared, diagnostics: [...new Set(lines)].join('\n') };
+}
