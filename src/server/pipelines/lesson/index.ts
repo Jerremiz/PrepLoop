@@ -1,6 +1,12 @@
 import { z } from 'zod';
 import { lessonSchema } from '../../../lib/lesson';
 import { auditLesson, generateLesson, type LessonMaterials } from '../../agents/tutor';
+import {
+  checkTransfer,
+  judgmentPlanSchema,
+  planJudgment,
+  transferSchema,
+} from '../../agents/tutor/judgment';
 import { draftSchema, lessonAuditSchema } from '../../agents/tutor/schema';
 import type { generateStructured } from '../../ai';
 import type { CallContext } from '../../ai/call-record';
@@ -86,6 +92,9 @@ const callSchema = z.object({
   requestedModel: z.string(),
 });
 
+const planned = z.object({ output: judgmentPlanSchema, call: callSchema });
+export const planCheckpointSchema = z.object({ plan: planned });
+const reviewedQuestion = z.object({ output: transferSchema, call: callSchema });
 const authored = z.object({ output: draftSchema, call: callSchema });
 
 const audited = z.object({ output: lessonAuditSchema, call: callSchema });
@@ -95,6 +104,8 @@ const maxRevisions = 2;
 export class LessonQualityError extends Error {}
 
 export const lessonProgressSchema = z.object({
+  plan: planned.optional(),
+  transfer: reviewedQuestion.optional(),
   initial: authored,
   revised: authored.optional(),
   audit: audited.optional(),
@@ -107,19 +118,39 @@ export async function runLesson(
   ctx: CallContext,
   signal?: AbortSignal,
   generate?: typeof generateStructured,
-  progress?: LessonProgress,
+  progress?: LessonProgress | z.infer<typeof planCheckpointSchema>,
   checkpoint?: (
-    step: 'auditing' | 'revising' | 'publishing' | 'review_failed',
-    progress: LessonProgress,
+    step:
+      'generating' | 'checking_practice' | 'auditing' | 'revising' | 'publishing' | 'review_failed',
+    progress: LessonProgress | z.infer<typeof planCheckpointSchema>,
   ) => Promise<void>,
 ) {
-  let initial = progress?.initial;
-  if (!initial) {
-    const { output, ...call } = await generateLesson(input.materials, ctx, signal, generate);
-    initial = { output, call: callSchema.parse(call) };
-    await checkpoint?.('auditing', { initial });
+  const previous = progress && 'initial' in progress ? progress : undefined;
+  let plan = progress?.plan;
+  // A previously checkpointed legacy course can finish using the draft it actually authored.
+  if (!plan && !previous) {
+    const { output, ...call } = await planJudgment(input.materials, ctx, signal, generate);
+    plan = { output, call: callSchema.parse(call) };
+    await checkpoint?.('generating', { plan });
   }
-  let audit = progress?.audit;
+  const save = (
+    step: 'auditing' | 'revising' | 'publishing' | 'review_failed' | 'checking_practice',
+    state: LessonProgress,
+  ) => checkpoint?.(step, { ...state, ...(plan && { plan }) });
+  let initial = previous?.initial;
+  if (!initial) {
+    const { output, ...call } = await generateLesson(
+      input.materials,
+      ctx,
+      signal,
+      generate,
+      undefined,
+      plan?.output,
+    );
+    initial = { output, call: callSchema.parse(call) };
+    await save('auditing', { initial });
+  }
+  let audit = previous?.audit;
   if (!audit) {
     const { output, ...call } = await auditLesson(
       input.materials,
@@ -129,27 +160,34 @@ export async function runLesson(
       generate,
     );
     audit = { output, call: callSchema.parse(call) };
-    await checkpoint?.(audit.output.edits.length ? 'revising' : 'publishing', { initial, audit });
+    await save(audit.output.edits.length ? 'revising' : 'publishing', { initial, audit });
   }
   let final = initial;
   let finalAudit = audit;
   const revisions: z.infer<typeof revisionPass>[] =
-    progress?.revisions ?? (progress?.revised ? [{ draft: progress.revised }] : []);
+    previous?.revisions ?? (previous?.revised ? [{ draft: previous.revised }] : []);
   for (let index = 0; finalAudit.output.edits.length; index++) {
     if (index >= maxRevisions) {
       // Keep the rejected versions inspectable until a learner explicitly retries from a fresh draft.
-      await checkpoint?.('review_failed', { initial, audit, revisions });
+      await save('review_failed', { initial, audit, revisions });
       throw new LessonQualityError('The course still requires corrections.');
     }
     let pass = revisions[index];
     if (!pass) {
-      const { output, ...call } = await generateLesson(input.materials, ctx, signal, generate, {
-        draft: final.output,
-        edits: finalAudit.output.edits,
-      });
+      const { output, ...call } = await generateLesson(
+        input.materials,
+        ctx,
+        signal,
+        generate,
+        {
+          draft: final.output,
+          edits: finalAudit.output.edits,
+        },
+        plan?.output,
+      );
       pass = { draft: { output, call: callSchema.parse(call) } };
       revisions.push(pass);
-      await checkpoint?.('auditing', { initial, audit, revisions });
+      await save('auditing', { initial, audit, revisions });
     }
     final = pass.draft;
     if (!pass.audit) {
@@ -162,7 +200,7 @@ export async function runLesson(
         finalAudit.output.edits,
       );
       pass.audit = { output, call: callSchema.parse(call) };
-      await checkpoint?.(output.edits.length ? 'revising' : 'publishing', {
+      await save(output.edits.length ? 'revising' : 'publishing', {
         initial,
         audit,
         revisions,
@@ -171,7 +209,29 @@ export async function runLesson(
     finalAudit = pass.audit;
   }
   const { output, call } = final;
-  const steps = output.steps.map(({ sourceNumbers, ...step }, i) => ({
+  const question = output.practice[0] ?? output.steps.find((s) => s.check)?.check;
+  let transfer = previous?.transfer;
+  if (question && plan?.output.variation && !transfer) {
+    await save('checking_practice', { initial, audit, revisions });
+    const result = await checkTransfer(
+      {
+        judgment: plan.output.judgment,
+        learnerGoal: input.materials.learnerGoal,
+        exercise: input.materials.exercise,
+        criteria: input.materials.criteria,
+      },
+      output,
+      question,
+      ctx,
+      signal,
+      generate,
+    );
+    transfer = { output: result.output, call: callSchema.parse(result) };
+    await save('publishing', { initial, audit, revisions, transfer });
+  }
+  const keepPractice = !plan || transfer?.output.verdict === 'keep';
+  const steps = output.steps.map(({ sourceNumbers, check, ...step }, i) => ({
+    ...(keepPractice && check && { check }),
     ...step,
     id: 'step-' + (i + 1),
     sourcePassageIds: [
@@ -180,6 +240,8 @@ export async function runLesson(
   }));
   const content = lessonSchema.parse({
     ...output,
+    ...(plan && { independentJudgment: plan.output.judgment }),
+    practice: keepPractice ? output.practice : [],
     skillId: input.skillId,
     ...(input.materials.exercise && {
       target: { exercise: input.materials.exercise, criteria: input.materials.criteria },
@@ -187,5 +249,5 @@ export async function runLesson(
     steps,
     sourcePassageIds: [...new Set(steps.flatMap((s) => s.sourcePassageIds))],
   });
-  return { content, call, initial, audit, finalAudit, revisions };
+  return { content, call, initial, audit, finalAudit, revisions, plan, transfer };
 }

@@ -9,6 +9,7 @@ import {
   lessonRevisionPrompt,
   lessonTimingAuditPrompt,
 } from '../agents/tutor/prompts';
+import { judgmentPrompt, transferPrompt } from '../agents/tutor/judgment';
 import { loadKnowledgeCards } from '../content/load-knowledge-cards';
 import { projectCurriculum, roleForProject, snapshotSchema } from './project-role';
 import { retryFailedJob } from '../db/repositories/jobs';
@@ -125,6 +126,10 @@ export async function resolveLesson(
           ...(inputVersion === 2
             ? ['8', '5', '5', '3']
             : [
+                judgmentPrompt.version,
+                generationParams('lesson.plan', 'json_object'),
+                transferPrompt.version,
+                generationParams('lesson.transfer', 'json_object'),
                 lessonPrompt.version,
                 lessonAuditPrompt.version,
                 lessonTimingAuditPrompt.version,

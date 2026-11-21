@@ -286,6 +286,12 @@ export async function LessonContent({
                 </ul>
               </>
             )}
+            <Link
+              href={'/projects/' + projectId + '/lessons/' + lessonId + '/overview'}
+              className="text-primary-soft-foreground mt-3 inline-flex min-h-8 items-center font-medium"
+            >
+              对照路线、讲解和选做题
+            </Link>
           </details>
         ) : (
           !predicting && (

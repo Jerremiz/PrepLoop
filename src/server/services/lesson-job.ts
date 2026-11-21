@@ -4,7 +4,12 @@ import { lessons } from '../db/schema';
 import { AppError } from '../errors';
 import { JobFailure } from '../jobs/types';
 import type { JobHandler } from '../jobs/worker';
-import { LessonQualityError, lessonProgressSchema, runLesson } from '../pipelines/lesson';
+import {
+  LessonQualityError,
+  lessonProgressSchema,
+  planCheckpointSchema,
+  runLesson,
+} from '../pipelines/lesson';
 import { lessonJobPayload, readLesson, resolveLesson } from './lessons';
 
 export function createLessonHandler(generate?: typeof generateStructured): JobHandler {
@@ -22,24 +27,35 @@ export function createLessonHandler(generate?: typeof generateStructured): JobHa
         ? resolved.sourceHash === parsed.data.sourceHash
         : resolved.basis === basis;
       if (!inputsMatch) throw new JobFailure('lesson_inputs_changed', false);
-      const resumed = ['auditing', 'revising', 'publishing'].includes(job.step)
+      const resumed = ['auditing', 'revising', 'publishing', 'checking_practice'].includes(job.step)
         ? lessonProgressSchema.parse(job.state)
-        : undefined;
+        : job.step === 'generating' && job.state.plan
+          ? planCheckpointSchema.parse(job.state)
+          : undefined;
       if (!resumed) await checkpoint({ step: 'generating', state: {} });
-      const { content, call, initial, audit, finalAudit, revisions } = await runLesson(
-        resolved.input,
-        { ...ctx, related: { type: 'lesson', id: job.id } },
-        signal,
-        generate,
-        resumed,
-        async (step, state) => {
-          await checkpoint({ step, state });
-          stage = step;
-        },
-      );
+      const { content, call, initial, audit, finalAudit, revisions, plan, transfer } =
+        await runLesson(
+          resolved.input,
+          { ...ctx, related: { type: 'lesson', id: job.id } },
+          signal,
+          generate,
+          resumed,
+          async (step, state) => {
+            await checkpoint({ step, state });
+            stage = step;
+          },
+        );
       const published = {
         ...saved,
-        state: { ...saved.state, initial, audit, finalAudit, revisions },
+        state: {
+          ...saved.state,
+          initial,
+          audit,
+          finalAudit,
+          revisions,
+          ...(plan && { plan }),
+          ...(transfer && { transfer }),
+        },
       };
       await ctx.db.transaction(async (db) => {
         await checkpoint(published, db);
@@ -67,7 +83,7 @@ export function createLessonHandler(generate?: typeof generateStructured): JobHa
           'lesson_' + error.code,
           (error.code === 'provider_error' &&
             (error.httpStatus === null || error.httpStatus === 429 || error.httpStatus >= 500)) ||
-            ((stage === 'auditing' || stage === 'revising') &&
+            ((stage === 'auditing' || stage === 'revising' || stage === 'checking_practice') &&
               (error.code === 'truncated' || error.code === 'invalid_schema')),
         );
       throw error;

@@ -40,6 +40,7 @@ it.each([
     expect(content.steps[0]!.sourcePassageIds).toEqual(content.sourcePassageIds);
     expect(call.promptRef).toMatch(/^tutor\.lesson@/);
     expect(recordCall.mock.calls.map(([row]) => row.purpose)).toEqual([
+      'lesson.plan',
       'lesson.generate',
       'lesson.audit',
     ]);
@@ -200,7 +201,9 @@ it('keeps the route exercise and criteria ahead of optional bank material', asyn
   expect(schema.safeParse(uncited).success).toBe(true);
   expect(schema.safeParse({ ...uncited, steps: embedded, practice: [] }).success).toBe(true);
   expect(schema.safeParse({ ...uncited, practice: [] }).success).toBe(true);
-  expect(schema.safeParse({ ...uncited, steps: embedded }).success).toBe(false);
+  expect(schema.safeParse({ ...uncited, steps: embedded, practice: [choiceOnly] }).success).toBe(
+    false,
+  );
   expect(
     schema.safeParse({
       ...uncited,
@@ -297,4 +300,100 @@ it('revises only anchored audit issues and can resume the same draft', async () 
       { initial: full.initial },
     ),
   ).rejects.toMatchObject({ code: 'invalid_schema' });
+});
+
+it('plans before authoring, then keeps only an independently justified question at either placement', async () => {
+  const role = await loadRoleConfig('backend');
+  const input = prepareLesson(role, [], 'backend.cache.invalidation', null)!;
+  const ctx = { evalRunId: 'unit', recordCall: vi.fn() };
+  const plain = await runLesson(
+    input,
+    ctx,
+    undefined,
+    createModelAdapter(new FakeLLM(), 'fake').generateStructured,
+  );
+  const q = {
+    kind: 'short_answer' as const,
+    prompt: '另一份材料有冲突记录，你先核实哪里？',
+    answer: '仅供评阅的参考解法',
+    explanation: '仅供评阅的解释',
+  };
+  const variation = { changedEvidence: '出现冲突记录。', differentDecision: '应先验证来源。' };
+  const plan = { ...plain.plan!.output, variation };
+  for (const placement of ['step', 'end']) {
+    const draft = {
+      ...plain.initial.output,
+      steps: plain.initial.output.steps.map((s, i) =>
+        placement === 'step' && i === 0 ? { ...s, check: q } : s,
+      ),
+      practice: placement === 'end' ? [q] : [],
+    };
+    for (const verdict of ['keep', 'omit'] as const) {
+      const result = {
+        verdict,
+        taughtDecision: '示例只用一份材料。',
+        testedDecision: '判断冲突时要先查哪处。',
+        reason: '题面能定位到条件。',
+        evidenceQuote: '冲突记录',
+      };
+      const transport = new FakeLLM({
+        'lesson.plan': [{ content: JSON.stringify(plan) }],
+        'lesson.generate': [{ content: JSON.stringify(draft) }],
+        'lesson.transfer': [{ content: JSON.stringify(result) }],
+      });
+      const requests = vi.spyOn(transport, 'complete');
+      const outcome = await runLesson(
+        input,
+        ctx,
+        undefined,
+        createModelAdapter(transport, 'fake').generateStructured,
+      );
+      expect(requests.mock.calls.map(([r]) => r.purpose)).toEqual([
+        'lesson.plan',
+        'lesson.generate',
+        'lesson.audit',
+        'lesson.transfer',
+      ]);
+      expect(requests.mock.calls[0]![0].messages[0]!.content).not.toMatch(
+        /questionReferences|passages|requirements/,
+      );
+      const transferInput = requests.mock.calls.at(-1)![0].messages[0]!.content;
+      expect(transferInput).not.toMatch(/仅供评阅|differentDecision|changedEvidence/);
+      expect(transferInput).toContain(q.prompt);
+      expect(
+        outcome.content.steps.filter((s) => s.check).length + outcome.content.practice.length,
+      ).toBe(verdict === 'keep' ? 1 : 0);
+      expect(outcome.content.independentJudgment).toBe(plan.judgment);
+      const resumed = await runLesson(
+        input,
+        ctx,
+        undefined,
+        createModelAdapter(
+          new FakeLLM({
+            'lesson.plan': [],
+            'lesson.generate': [],
+            'lesson.audit': [],
+            'lesson.transfer': [],
+          }),
+          'fake',
+        ).generateStructured,
+        outcome,
+      );
+      expect(resumed.content).toEqual(outcome.content);
+    }
+    const readOnly = await runLesson(
+      input,
+      ctx,
+      undefined,
+      createModelAdapter(
+        new FakeLLM({
+          'lesson.generate': [{ content: JSON.stringify(draft) }],
+          'lesson.transfer': [],
+        }),
+        'fake',
+      ).generateStructured,
+    );
+    expect(readOnly.content.steps.some((s) => s.check)).toBe(false);
+    expect(readOnly.content.practice).toHaveLength(0);
+  }
 });

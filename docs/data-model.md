@@ -95,6 +95,8 @@
 | `practice_attempts` | `owner_id`, `lesson_id`, `attempt_id`, `item_index`, `step_id?`, `previous_attempt_id?`, `response`, `is_correct?`, `retry_suggested`, `feedback`, `created_at` | 记录随堂与课后尝试。随堂记录保存步骤 ID 和下标；课后记录按练习下标定位。新提交追加一行，重放相同请求可复用。重试须关联同账号、同课程、同题且曾返回提示的尝试。旧记录的步骤与前次标识为空，按原课后记录读取。 |
 | `fact_supplements` | `id`, `owner_id`, `project_id`, `review_id`, `qa_item_id`, `finding_id`, `skill_id?`, `kind`, `text`, `created_at`, `analysis?` | 每次提交追加一条用户自述。外键固定账号、项目、报告、问答与反馈。分析成功后写入一次结果、逐字引文、模型、PromptRef 和调用 ID |
 
+新课的 `lessons.content.independentJudgment` 保存备课时确定的独立判断目标，旧课可以没有此字段。新生成任务的 `jobs.state.plan` 记录备课方案与调用标识；对实际候选题执行独立审题时，`transfer` 记录判断、题面依据与调用标识。公开课程只保留通过审题的题目。
+
 ### 2.6 系统
 
 | 表 | 关键字段 | 说明 |

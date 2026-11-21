@@ -1,5 +1,6 @@
 import { generateStructured } from '../../ai';
 import type { CallContext } from '../../ai/call-record';
+import type { JudgmentPlan } from './judgment';
 import { lessonDiagramRenderer } from '../../domain/lesson-diagram';
 import {
   lessonAuditPrompt,
@@ -50,7 +51,7 @@ function example(): LessonDraft {
   };
 }
 
-function offlineLesson(materials: LessonMaterials): LessonDraft {
+function offlineLesson(materials: LessonMaterials, decisionPlan?: JudgmentPlan): LessonDraft {
   const exercise = materials.exercise ?? materials.feedback?.instruction;
   const explanation = materials.passages[0]?.text ?? materials.criteria[0] ?? materials.skill;
   return {
@@ -75,16 +76,17 @@ function offlineLesson(materials: LessonMaterials): LessonDraft {
         sourceNumbers: [],
       },
     ],
-    practice: exercise
-      ? [
-          {
-            kind: 'short_answer',
-            prompt: exercise.slice(0, 1200),
-            answer: materials.criteria.join('；').slice(0, 1400) || explanation.slice(0, 1400),
-            explanation: '对照题中给出的事实，说明为什么在这个条件下这样做。',
-          },
-        ]
-      : [],
+    practice:
+      exercise && (!decisionPlan || decisionPlan.variation)
+        ? [
+            {
+              kind: 'short_answer',
+              prompt: exercise.slice(0, 1200),
+              answer: materials.criteria.join('；').slice(0, 1400) || explanation.slice(0, 1400),
+              explanation: '对照题中给出的事实，说明为什么在这个条件下这样做。',
+            },
+          ]
+        : [],
   };
 }
 export async function generateLesson(
@@ -93,6 +95,7 @@ export async function generateLesson(
   signal?: AbortSignal,
   generate = generateStructured,
   revision?: { draft: LessonDraft; edits: LessonAudit['edits'] },
+  decisionPlan?: JudgmentPlan,
 ) {
   const sample = example();
   return generate({
@@ -100,10 +103,8 @@ export async function generateLesson(
     prompt: revision ? lessonRevisionPrompt : lessonPrompt,
     schema: tutorSchema(materials.passages.length, await lessonDiagramRenderer()),
     example: sample,
-    offlineOutput: () => revision?.draft ?? offlineLesson(materials),
-    messages: [
-      { role: 'user', content: JSON.stringify(revision ? { materials, ...revision } : materials) },
-    ],
+    offlineOutput: () => revision?.draft ?? offlineLesson(materials, decisionPlan),
+    messages: [{ role: 'user', content: JSON.stringify({ materials, decisionPlan, ...revision }) }],
     ctx,
     signal,
   });

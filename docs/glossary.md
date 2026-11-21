@@ -86,6 +86,7 @@
 | 短课来源 | lesson source | `LessonSource` | `skill` 记录面试前选定的岗位技能，`finding` 记录有已核验回答证据的复盘反馈。 |
 | 短课 | lesson | `lessons` | 分步图文讲解，可朗读；练习可选，整课可以无题。 |
 | 课程步骤 | lesson step | `LessonStep` | |
+| 本课的独立判断 | independent judgment | `independentJudgment` | 希望学员能够根据哪些证据做什么决定，课程即使没有题也可以示范这一判断。 |
 | 课堂问答 | lesson chat | `lesson_messages` | 同一短课内保存的提问与助教回答，按轮次成对记录 |
 | 练习题 | practice item | `Lesson.practice` | |
 | 练习作答 | practice attempt | `practice_attempts` | 一次随堂或课后作答及其反馈；重试关联同一题上一次已获提示的尝试。 |
