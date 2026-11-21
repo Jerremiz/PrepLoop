@@ -64,7 +64,7 @@ export function ClassroomChat({
   const stored = new Set(initial.map((m) => m.turnId));
   const history = [...initial, ...local.filter((m) => !stored.has(m.turnId))];
 
-  async function send(question: string) {
+  async function send(question: string, intent?: 'hint') {
     if (!question || request.current) return;
     const turnId =
       retry.current?.question === question ? retry.current.turnId : crypto.randomUUID();
@@ -79,7 +79,7 @@ export function ClassroomChat({
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ stepId, turnId, question }),
+          body: JSON.stringify({ stepId, turnId, question, intent }),
           signal: control.signal,
         },
       );
@@ -169,6 +169,7 @@ export function ClassroomChat({
               onClick={() =>
                 void send(
                   '我卡在这道题：' + hintFor + ' 请给我一条线索，让我自己试一下，先别揭晓答案。',
+                  'hint',
                 )
               }
             >

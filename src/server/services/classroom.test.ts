@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { tutorReply } from '../agents/tutor/classroom';
 import { expect, vi } from 'vitest';
-import type { ChatEvent } from '../../lib/classroom';
+import { canShowSolution, type ChatEvent } from '../../lib/classroom';
 import { lessons, skillObservations, users } from '../db/schema';
 import { databaseTest } from '../db/testing/database-test';
 import { deriveSkillProgress } from '../domain/skill-status';
@@ -172,21 +172,36 @@ databaseTest(
     expect(submitted[0]).toMatchObject({
       response: '新版',
       isCorrect: false,
-      feedback: '新版还未提交。',
+      retrySuggested: true,
     });
+    expect(submitted[0]!.feedback).not.toContain('新版还未提交');
+    expect(canShowSolution(submitted)).toBe(false);
     await expect(savePractice(ctx, target, { ...first, response: '旧版' })).rejects.toMatchObject({
       code: 'conflict',
     });
     expect(
-      await savePractice(ctx, target, { ...first, attemptId: randomUUID(), response: '旧版' }),
-    ).toMatchObject({ isCorrect: true });
+      await savePractice(ctx, target, {
+        ...first,
+        attemptId: randomUUID(),
+        previousAttemptId: first.attemptId,
+        response: '旧版',
+      }),
+    ).toMatchObject({ isCorrect: true, retrySuggested: false });
+    await expect(
+      savePractice(ctx, target, {
+        attemptId: randomUUID(),
+        previousAttemptId: first.attemptId,
+        itemIndex: 1,
+        response: '另一题',
+      }),
+    ).rejects.toMatchObject({ code: 'validation' });
     expect(
       await savePractice(ctx, target, {
         attemptId: randomUUID(),
         itemIndex: 1,
         response: '要对比时刻。',
       }),
-    ).toMatchObject({ isCorrect: null, feedback: expect.stringContaining('两个有序的记录') });
+    ).toMatchObject({ isCorrect: null, retrySuggested: true });
     expect(await db.select().from(skillObservations)).toEqual([]);
     await expect(completeLesson(outsider, target)).rejects.toMatchObject({ code: 'not_found' });
     await expect(completeLesson(ctx, { ...target, projectId: other })).rejects.toMatchObject({

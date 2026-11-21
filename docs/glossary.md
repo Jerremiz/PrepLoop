@@ -79,14 +79,16 @@
 | 问题类型 | issue type | `IssueType` | `knowledge_gap`、`unclear_expression`、`missing_project_detail`、`insufficient_context` |
 | 后续行动 | next action | `NextActionType` | `learn`、`re_answer`、`supply_facts`、`clarify` |
 | 学习任务 | learning task | `learning_tasks` | `origin`：`checklist`、`finding`。复盘生成的任务初始状态为 `pending`（待处理） |
+| 课堂练习偏好 | classroom practice preference | `lessonPracticeEnabled` | 账户级开关，默认关闭。关闭时直接阅读，可以不作答完成课程。 |
+| 课程图示 | lesson diagram | `LessonDiagram` | 课程存档中的可渲染图示。目前支持 Mermaid、数值图和共享文字的版式对照。 |
 | 随堂题 | embedded question | `Lesson.steps[].check` | 穿插在讲解步骤中的单选或简答题，附参考答案和解析。课后练习存入 `Lesson.practice`。 |
 | 随堂作答 | step answer | `lesson_step_answers` | 学员在某一课程步骤的最近一次正式提交，用于回看或修改。 |
 | 短课来源 | lesson source | `LessonSource` | `skill` 记录面试前选定的岗位技能，`finding` 记录有已核验回答证据的复盘反馈。 |
-| 短课 | lesson | `lessons` | 分步讲解 + 图示 + 语音 + 互动题 |
+| 短课 | lesson | `lessons` | 分步图文讲解，可朗读；练习可选，整课可以无题。 |
 | 课程步骤 | lesson step | `LessonStep` | |
 | 课堂问答 | lesson chat | `lesson_messages` | 同一短课内保存的提问与助教回答，按轮次成对记录 |
 | 练习题 | practice item | `Lesson.practice` | |
-| 练习作答 | practice attempt | `practice_attempts` | 一次课后作答及其反馈，可按题回看历次提交。 |
+| 练习作答 | practice attempt | `practice_attempts` | 一次随堂或课后作答及其反馈；重试关联同一题上一次已获提示的尝试。 |
 | 事后补充 | fact supplement | `fact_supplements` | `experience` 记录本人补充的项目经历，`clarification` 记录对题意或上下文的说明。 |
 | 回答对比 | answer comparison | — | 原问答与 retake 问答并排，标明规则/题目是否一致 |
 

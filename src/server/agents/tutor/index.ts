@@ -14,6 +14,7 @@ export interface LessonMaterials {
   skill: string;
   exercise?: string;
   learningGoal?: string;
+  learnerGoal?: string;
   questionReferences?: string[];
   criteria: string[];
   requirements: string[];
@@ -23,19 +24,12 @@ export interface LessonMaterials {
 
 // Production examples describe the shape without seeding a scenario, vocabulary, or decision.
 function example(): LessonDraft {
-  const question = {
-    kind: 'short_answer' as const,
-    prompt: '本题的事实、约束，以及请学员独立完成的事。',
-    answer: '符合题设的一份作答，注明它成立的条件。',
-    explanation: '用本题的事实解释这份作答为什么成立。',
-  };
   return {
     title: '本次要解决的工作问题',
     objectives: ['学完后能独立完成的事。'],
     steps: [
       {
         title: '当前要解决的问题',
-        check: question,
         body: '用题设中的事实讲清一个容易误判的地方。',
         narration: '说一句与本题有关、听完能照做的话。',
         sourceNumbers: [],
@@ -52,37 +46,21 @@ function example(): LessonDraft {
         sourceNumbers: [],
       },
     ],
-    practice: [{ ...question, prompt: '有一个条件已经改变，交代新条件并提问。' }],
+    practice: [],
   };
 }
 
 function offlineLesson(materials: LessonMaterials): LessonDraft {
-  const goals = materials.criteria.join('；');
   const exercise = materials.exercise ?? materials.feedback?.instruction;
-  const check = {
-    kind: 'short_answer' as const,
-    prompt:
-      exercise && exercise.length <= 480
-        ? exercise
-        : '请从题设中找出影响判断的事实，写下你的做法与依据。',
-    answer: goals.slice(0, 1400) || '写出你选的做法，以及它依赖的条件。',
-    explanation: '逐句对照你用到的事实，检查能否用它来说明自己的选择。',
-  };
-  const practice = {
-    kind: 'short_answer' as const,
-    prompt: '挑一个会改变原答的条件，写出它发生变化后你会怎么回应。',
-    answer: '明确写出新条件、改动后的回答和理由。',
-    explanation: '对照前后两份答案，圈出不同的那一步。',
-  };
+  const explanation = materials.passages[0]?.text ?? materials.criteria[0] ?? materials.skill;
   return {
-    title: materials.skill + '练习',
-    objectives: ['独立完成一次岗位练习，并说明作答依据。'],
+    title: (materials.skill + '练习').slice(0, 100),
+    objectives: [(materials.criteria[0] ?? materials.skill).slice(0, 480)],
     steps: [
       {
-        title: '试着作答',
-        check,
-        body: (materials.passages[0]?.text ?? exercise ?? check.answer).slice(0, 2400),
-        narration: '读一遍你刚才写的答案，找出其中用到的一条题设。',
+        title: '看清这个决定依赖的事实',
+        body: explanation.slice(0, 2400),
+        narration: '从图里“题目给的事实”看过去，本次选择要能用这些事实说得通。',
         sourceNumbers: materials.passages.length ? [1] : [],
         diagram: {
           kind: 'mermaid',
@@ -92,12 +70,21 @@ function offlineLesson(materials: LessonMaterials): LessonDraft {
       },
       {
         title: '换个条件再看',
-        body: '挑出你刚才用到的一条事实。假设它变了，看看原来的回答还成立吗？',
-        narration: '具体说出你会改哪句话，为什么改。',
+        body: '如果使这次选择成立的条件变了，原来的做法也需要重新判断。',
+        narration: '比较前后两个场景时，先指出改变的条件，再看它能否影响原来的选择。',
         sourceNumbers: [],
       },
     ],
-    practice: [practice],
+    practice: exercise
+      ? [
+          {
+            kind: 'short_answer',
+            prompt: exercise.slice(0, 1200),
+            answer: materials.criteria.join('；').slice(0, 1400) || explanation.slice(0, 1400),
+            explanation: '对照题中给出的事实，说明为什么在这个条件下这样做。',
+          },
+        ]
+      : [],
   };
 }
 export async function generateLesson(
@@ -111,11 +98,7 @@ export async function generateLesson(
   return generate({
     purpose: revision ? 'lesson.revise' : 'lesson.generate',
     prompt: revision ? lessonRevisionPrompt : lessonPrompt,
-    schema: tutorSchema(
-      materials.passages.length,
-      await lessonDiagramRenderer(),
-      Boolean(materials.exercise),
-    ),
+    schema: tutorSchema(materials.passages.length, await lessonDiagramRenderer()),
     example: sample,
     offlineOutput: () => revision?.draft ?? offlineLesson(materials),
     messages: [
@@ -145,7 +128,12 @@ export function auditLesson(
       step.title,
       step.body,
       step.narration,
-      ...(step.diagram ? [step.diagram.caption, step.diagram.code] : []),
+      ...(step.diagram
+        ? [
+            step.diagram.caption,
+            step.diagram.kind === 'mermaid' ? step.diagram.code : JSON.stringify(step.diagram),
+          ]
+        : []),
     ]),
     ...questions.flatMap((q) => [
       q.prompt,
@@ -161,17 +149,15 @@ export function auditLesson(
       /写库|提交|删除/.test(field) &&
       /必须|只有|一定|保证|不可能|必然|必要条件/.test(field),
   );
-  const tasks = [
-    ...draft.steps.flatMap((step, i) =>
-      step.check ? [{ id: 'step-' + (i + 1), prompt: step.check.prompt }] : [],
-    ),
-    ...draft.practice.map((q, i) => ({ id: 'practice-' + (i + 1), prompt: q.prompt })),
-  ];
+  const teachingSteps = draft.steps.map((step, index) => ({
+    id: 'step-' + (index + 1),
+    title: step.title,
+  }));
   const sample = {
     checks: materials.criteria.map((_, i) => ({
       criterion: i + 1,
-      task: tasks[0]!.id,
-      evidence: '说明作答者需要给出的可观察结果。',
+      task: teachingSteps[0]!.id,
+      evidence: '说明这一步用哪项条件、示范或观察解释该学习目标。',
     })),
     edits: [],
   };
@@ -184,16 +170,17 @@ export function auditLesson(
         audit.checks.some(
           (check, i) =>
             check.criterion !== i + 1 ||
-            (check.task !== null && !tasks.some((task) => task.id === check.task)),
+            (check.task !== null && !teachingSteps.some((step) => step.id === check.task)),
         )
       ) {
         ctx.addIssue({
           code: 'custom',
-          message: 'Provide one audit check in order per criterion; reference an actual question.',
+          message:
+            'Provide one audit check in order per criterion; reference an actual teaching step.',
         });
       }
       if (audit.checks.some((check) => check.task === null) && !audit.edits.length) {
-        ctx.addIssue({ code: 'custom', message: 'A missing task needs a concrete edit.' });
+        ctx.addIssue({ code: 'custom', message: 'A missing explanation needs a concrete edit.' });
       }
       if (!audit.edits.every((edit) => fields.some((field) => field.includes(edit.quote)))) {
         ctx.addIssue({ code: 'custom', message: 'Quote a contiguous passage of the draft.' });
@@ -201,7 +188,9 @@ export function auditLesson(
     }),
     example: sample,
     offlineOutput: () => sample,
-    messages: [{ role: 'user', content: JSON.stringify({ materials, tasks, draft, priorEdits }) }],
+    messages: [
+      { role: 'user', content: JSON.stringify({ materials, teachingSteps, draft, priorEdits }) },
+    ],
     ctx,
     signal,
   });

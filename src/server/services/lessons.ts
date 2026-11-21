@@ -25,7 +25,7 @@ export const lessonJobPayload = z.strictObject({
   projectId: z.uuid(),
   source: lessonSourceSchema,
   basis: z.string().length(64),
-  version: z.literal(2).optional(),
+  version: z.union([z.literal(2), z.literal(3)]).optional(),
   sourceHash: z.string().length(64).optional(),
 });
 
@@ -82,7 +82,7 @@ export async function resolveLesson(
   ctx: ServiceContext,
   projectId: string,
   source: LessonSource,
-  legacyJob = false,
+  inputVersion: 1 | 2 | 3 = 3,
 ) {
   const project = await readProject(ctx, projectId);
   if (!project) throw new AppError('not_found');
@@ -97,11 +97,21 @@ export async function resolveLesson(
   const topic =
     source.kind === 'skill' &&
     curriculum?.areas.flatMap((a) => a.topics).find((t) => t.skillId === origin.skillId);
-  const route = topic && snapshot ? { ...topic, learningGoal: snapshot.plan.summary } : undefined;
+  let goal = inputVersion === 3 ? project.intakeGoal?.trim() : undefined;
+  // Remove inline résumé and JD excerpts identified during intake from the learner's request.
+  for (const excerpt of [snapshot?.plan.resumeExcerpt, snapshot?.plan.jdExcerpt]) {
+    if (goal && excerpt) goal = goal.replaceAll(excerpt, '').trim();
+  }
+  const route =
+    topic && snapshot
+      ? { ...topic, learningGoal: snapshot.plan.summary, learnerGoal: goal }
+      : undefined;
   const input = prepareLesson(role, cards, origin.skillId, origin.feedback, route);
   if (!input) throw new AppError('not_found');
   const original =
-    legacyJob && route ? prepareLesson(role, cards, origin.skillId, origin.feedback) : input;
+    inputVersion === 1 && route
+      ? prepareLesson(role, cards, origin.skillId, origin.feedback)
+      : input;
   if (!original) throw new AppError('not_found');
   const identifiers = [projectId, source, role.version, role.rubricVersion];
   const digest = (parts: unknown[]) =>
@@ -109,13 +119,17 @@ export async function resolveLesson(
   // V1 jobs predate route targets. Recompute their enqueue-time signature to authenticate the original inputs.
   const basis = digest([
     ...identifiers,
-    ...(legacyJob
+    ...(inputVersion === 1
       ? ['5']
       : [
-          lessonPrompt.version,
-          lessonAuditPrompt.version,
-          lessonTimingAuditPrompt.version,
-          lessonRevisionPrompt.version,
+          ...(inputVersion === 2
+            ? ['8', '5', '5', '3']
+            : [
+                lessonPrompt.version,
+                lessonAuditPrompt.version,
+                lessonTimingAuditPrompt.version,
+                lessonRevisionPrompt.version,
+              ]),
           generationParams('lesson.audit', 'json_object'),
           generationParams('lesson.revise', 'json_object'),
         ]),
@@ -134,7 +148,7 @@ export async function requestLesson(ctx: ServiceContext, projectId: string, sour
   const id = await enqueueJob(ctx, {
     type: lessonJobType,
     idempotencyKey: basis,
-    payload: { projectId, source, basis, version: 2, sourceHash },
+    payload: { projectId, source, basis, version: 3, sourceHash },
     maxAttempts: 2,
   });
   await retryFailedJob(ctx, lessonJobType, id);

@@ -11,30 +11,26 @@ export const draftSchema = lessonSchema
   });
 export type LessonDraft = z.infer<typeof draftSchema>;
 
-export function tutorSchema(
-  sourceCount: number,
-  renderDiagram: (code: string) => string | null,
-  routeExercise = false,
-) {
+export function tutorSchema(sourceCount: number, renderDiagram: (code: string) => string | null) {
   return draftSchema.superRefine((draft, ctx) => {
-    if (!draft.steps.some((s) => s.diagram) || !draft.steps[0]?.check) {
+    if (!draft.steps[0]?.diagram) {
       ctx.addIssue({
         code: 'custom',
-        message: 'Include a diagram and a self-contained opening question.',
+        path: ['steps', 0, 'diagram'],
+        message: 'Open with an illustrated explanation.',
       });
     }
-    if (routeExercise && draft.steps[0]?.check?.kind !== 'short_answer') {
+    if (draft.steps.filter((step) => step.check).length + draft.practice.length > 1) {
       ctx.addIssue({
         code: 'custom',
-        path: ['steps', 0, 'check'],
-        message: 'A route exercise must open with independent written work.',
+        message: 'Use at most one optional question across the entire lesson.',
       });
     }
     if (draft.steps.some((step) => step.sourceNumbers.some((n) => n > sourceCount))) {
       ctx.addIssue({ code: 'custom', message: 'Cite only supplied passages by number.' });
     }
     for (const [i, step] of draft.steps.entries()) {
-      if (step.diagram && !renderDiagram(step.diagram.code))
+      if (step.diagram?.kind === 'mermaid' && !renderDiagram(step.diagram.code))
         ctx.addIssue({
           code: 'custom',
           path: ['steps', i, 'diagram'],

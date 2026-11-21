@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import { z } from 'zod';
 import { requireOwner } from '@/server/next/auth';
 import { lessonWorkspace } from '@/server/services/lesson-workspace';
+import { getLessonPracticePreference } from '@/server/services/account';
 import { LessonContent, LessonGenerationStatus } from './workspace-view';
 
 export default async function LessonPage({
@@ -12,7 +13,10 @@ export default async function LessonPage({
   const ids = z.strictObject({ projectId: z.uuid(), lessonId: z.uuid() }).safeParse(await params);
   if (!ids.success) notFound();
   const { projectId, lessonId } = ids.data;
-  const view = await lessonWorkspace(ctx, projectId, lessonId);
+  const [view, practiceEnabled] = await Promise.all([
+    lessonWorkspace(ctx, projectId, lessonId),
+    getLessonPracticePreference(ctx),
+  ]);
   if (!view) notFound();
   const query = await searchParams;
   return view.kind === 'job' ? (
@@ -21,6 +25,7 @@ export default async function LessonPage({
     <LessonContent
       projectId={projectId}
       lessonId={lessonId}
+      practiceEnabled={practiceEnabled}
       selected={query.step}
       practiceAnswer={query.answer}
       explain={query.explain === '1'}

@@ -18,6 +18,7 @@ export function prepareLesson(
     exercise: string;
     criteria: string[];
     learningGoal: string;
+    learnerGoal?: string;
     catalogSkill: string | null;
   },
 ) {
@@ -61,6 +62,7 @@ export function prepareLesson(
     skill: route?.title ?? skill.title,
     ...(route && {
       learningGoal: route.learningGoal,
+      ...(route.learnerGoal && { learnerGoal: route.learnerGoal }),
       exercise: route.exercise,
       questionReferences: role.questionTemplates
         .filter((q) => !q.deprecated && q.skillIds.includes(skillId))

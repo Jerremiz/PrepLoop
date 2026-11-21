@@ -17,12 +17,7 @@ export function createLessonHandler(generate?: typeof generateStructured): JobHa
       return { status: 'succeeded', step: 'saved', state: { ...job.state, lessonId: job.id } };
     let stage = job.step;
     try {
-      const resolved = await resolveLesson(
-        ctx,
-        projectId,
-        source,
-        parsed.data.version === undefined,
-      );
+      const resolved = await resolveLesson(ctx, projectId, source, parsed.data.version ?? 1);
       const inputsMatch = parsed.data.sourceHash
         ? resolved.sourceHash === parsed.data.sourceHash
         : resolved.basis === basis;

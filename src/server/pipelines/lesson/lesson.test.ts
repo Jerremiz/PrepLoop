@@ -5,7 +5,7 @@ import { loadRoleConfig } from '../../content/load-role-config';
 import { loadKnowledgeCards } from '../../content/load-knowledge-cards';
 import { lessonDiagramRenderer } from '../../domain/lesson-diagram';
 import { tutorSchema } from '../../agents/tutor/schema';
-import { practiceSchema } from '../../../lib/lesson';
+import { diagramSchema, lessonSchema, practiceSchema } from '../../../lib/lesson';
 import { prepareLesson, runLesson } from './index';
 
 it.each([
@@ -21,13 +21,21 @@ it.each([
     if (roleId === 'ai_app') expect(input.materials.requirements.join('')).toContain('召回段落');
     const fake = new FakeLLM();
     const recordCall = vi.fn();
-    const { content, call } = await runLesson(
+    const { content, call, finalAudit } = await runLesson(
       input,
       { evalRunId: 'unit', recordCall },
       undefined,
       createModelAdapter(fake, 'fake').generateStructured,
     );
     expect(content.skillId).toBe(skillId);
+    expect(content.practice).toEqual([]);
+    expect(content.steps.every((step) => !step.check)).toBe(true);
+    expect(finalAudit.output.checks.length).toBe(input.materials.criteria.length);
+    expect(
+      finalAudit.output.checks.every((check) =>
+        content.steps.some((step) => step.id === check.task),
+      ),
+    ).toBe(true);
     expect(content.sourcePassageIds).toEqual([input.retrieval.hits[0]!.passageId]);
     expect(content.steps[0]!.sourcePassageIds).toEqual(content.sourcePassageIds);
     expect(call.promptRef).toMatch(/^tutor\.lesson@/);
@@ -36,7 +44,9 @@ it.each([
       'lesson.audit',
     ]);
     const render = await lessonDiagramRenderer();
-    const svg = render(content.steps[0]!.diagram!.code);
+    const diagram = content.steps[0]!.diagram;
+    expect(diagram?.kind).toBe('mermaid');
+    const svg = diagram?.kind === 'mermaid' ? render(diagram.code) : null;
     expect(svg).toContain('<svg');
     expect(svg).not.toContain('@import');
     const schema = tutorSchema(1, render);
@@ -71,6 +81,61 @@ it('checks Mermaid syntax, message endpoints and bounded diagrams before renderi
     'flowchart TD\nA["断开的节点"]',
   ])
     expect(render(code)).toBeNull();
+});
+
+it('checks numerical chart series against the displayed categories, unit and finite plotting bounds', () => {
+  const chart = {
+    kind: 'chart',
+    chartType: 'line',
+    xLabel: '周次',
+    yLabel: '完成率',
+    unit: '%',
+    categories: ['第一周', '第二周', '第三周'],
+    series: [
+      { name: '渠道甲', values: [34, 37, 40] },
+      { name: '渠道乙', values: [48, 50, 49] },
+    ],
+    caption: '两种渠道第二周均有上升。',
+  };
+  expect(diagramSchema.safeParse(chart).success).toBe(true);
+  expect(diagramSchema.safeParse({ ...chart, chartType: 'bar' }).success).toBe(true);
+  for (const invalid of [
+    { ...chart, series: [chart.series[0], chart.series[0]] },
+    { ...chart, categories: ['第一周', '第一周', '第三周'] },
+    { ...chart, series: [{ name: '渠道甲', values: [1, 2] }] },
+    { ...chart, series: [{ name: '渠道甲', values: [1, Infinity, 3] }] },
+    { ...chart, unit: '' },
+  ])
+    expect(diagramSchema.safeParse(invalid).success).toBe(false);
+});
+
+it('requires two genuinely different layouts of exactly the same content', () => {
+  const a = {
+    title: '方案一',
+    layout: 'stack',
+    order: ['subject', 'when'],
+    emphasis: 'subject',
+    emphasisStyle: 'size',
+  };
+  const b = { ...a, title: '方案二', emphasis: 'when' };
+  const comparison = {
+    kind: 'layout_comparison',
+    items: [
+      { id: 'subject', text: '参观开放日' },
+      { id: 'when', text: '周五下午三点' },
+    ],
+    variants: [a, b],
+    caption: '两版强调了不同的文字。',
+  };
+  expect(diagramSchema.safeParse(comparison).success).toBe(true);
+  for (const invalid of [
+    { ...a, title: '只换一个名称' },
+    { ...b, order: ['when', 'when'] },
+    { ...b, order: ['subject', 'outside'] },
+    { ...b, emphasis: 'outside' },
+    { ...b, css: 'font-size: 200px' },
+  ])
+    expect(diagramSchema.safeParse({ ...comparison, variants: [a, invalid] }).success).toBe(false);
 });
 
 it('rejects a single-choice answer outside the options and duplicate options', () => {
@@ -123,7 +188,7 @@ it('keeps the route exercise and criteria ahead of optional bank material', asyn
     ...first.initial.output,
     steps: first.initial.output.steps.map((s) => ({ ...s, sourceNumbers: [] })),
   };
-  const schema = tutorSchema(cards.length, await lessonDiagramRenderer(), true);
+  const schema = tutorSchema(cards.length, await lessonDiagramRenderer());
   const choiceOnly = {
     kind: 'single_choice',
     prompt: '哪个是正确结果？',
@@ -131,19 +196,25 @@ it('keeps the route exercise and criteria ahead of optional bank material', asyn
     answer: '甲',
     explanation: '甲符合题设。',
   };
-  expect(
-    schema.safeParse({
-      ...uncited,
-      steps: uncited.steps.map((s, i) => (i ? s : { ...s, check: choiceOnly })),
-    }).success,
-  ).toBe(false);
+  const embedded = uncited.steps.map((s, i) => (i ? s : { ...s, check: choiceOnly }));
   expect(schema.safeParse(uncited).success).toBe(true);
+  expect(schema.safeParse({ ...uncited, steps: embedded, practice: [] }).success).toBe(true);
+  expect(schema.safeParse({ ...uncited, practice: [] }).success).toBe(true);
+  expect(schema.safeParse({ ...uncited, steps: embedded }).success).toBe(false);
   expect(
     schema.safeParse({
       ...uncited,
-      steps: uncited.steps.map((s, i) => (i ? s : { ...s, check: undefined })),
+      steps: uncited.steps.map((s, i) => (i ? s : { ...s, diagram: undefined })),
     }).success,
   ).toBe(false);
+  // Existing courses with more than one quiz can still be opened.
+  expect(
+    lessonSchema.safeParse({
+      ...first.content,
+      steps: first.content.steps.map((s) => ({ ...s, check: choiceOnly })),
+      practice: [choiceOnly, choiceOnly],
+    }).success,
+  ).toBe(true);
 });
 
 it('keeps bank activities for equivalent tasks and drops them for original tasks in another role', async () => {

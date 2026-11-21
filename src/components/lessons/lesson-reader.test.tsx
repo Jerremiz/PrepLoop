@@ -44,7 +44,8 @@ it('renders the requested step with reloadable links and its previously submitte
     <LessonReader
       chapters={chapters}
       at={1}
-      firstDiagram="step-2"
+      practiceEnabled
+      diagramStepId="step-2"
       sources={null}
       panel={
         <StepQuestion

@@ -6,24 +6,41 @@ import { requireOwner } from '@/server/next/auth';
 import {
   getAccountProfile,
   getInterviewSettings,
+  getLessonPracticePreference,
   getNarrationSettings,
 } from '@/server/services/account';
 import { InterviewSettingsForm } from '@/components/interviews/settings-form';
 import { NarrationSettingsForm } from '@/components/interviews/narration-settings';
-import { updateInterviewSettings, updateNarrationSettings } from './actions';
+import {
+  updateInterviewSettings,
+  updateLessonPracticePreference,
+  updateNarrationSettings,
+} from './actions';
+import { PracticeSwitch } from '@/components/lessons/practice-switch';
 import { logout } from '@/app/(auth)/actions';
 
 export default async function AccountPage() {
   const ctx = await requireOwner();
-  const [profile, settings, narration] = await Promise.all([
+  const [profile, settings, narration, lessonPracticeEnabled] = await Promise.all([
     getAccountProfile(ctx, ctx.ownerId),
     getInterviewSettings(ctx),
     getNarrationSettings(ctx),
+    getLessonPracticePreference(ctx),
   ]);
   if (!profile) notFound();
   return (
     <>
       <h1 className="text-heading font-semibold">我的账户</h1>
+      <Card className="grid max-w-2xl gap-3">
+        <h2 className="text-title font-semibold">短课设置</h2>
+        <p className="text-meta text-muted-foreground">
+          平时直接看图听讲。想边学边练时，打开课堂练习。这个选择适用于所有短课。
+        </p>
+        <PracticeSwitch
+          enabled={lessonPracticeEnabled}
+          action={updateLessonPracticePreference.bind(null, null)}
+        />
+      </Card>
       <Card id="interview-settings" className="grid max-w-2xl scroll-mt-4 gap-4">
         <header className="grid gap-1">
           <h2 className="text-title font-semibold">面试设置</h2>

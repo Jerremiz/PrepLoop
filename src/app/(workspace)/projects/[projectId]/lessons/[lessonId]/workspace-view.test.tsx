@@ -13,6 +13,7 @@ vi.mock('next/navigation', async (original) => ({
   ...(await original<typeof navigation>()),
   useRouter: () => ({ refresh: vi.fn() }),
 }));
+vi.mock('@/app/(workspace)/account/actions', () => ({ updateLessonPracticePreference: vi.fn() }));
 vi.mock('./actions', () => ({
   submitLessonAnswer: vi.fn(),
   completeAction: vi.fn(),
@@ -32,6 +33,11 @@ const step = {
   narration: '看这条已确认记录。',
   sourcePassageIds: [],
   check: question,
+  diagram: {
+    kind: 'mermaid' as const,
+    code: 'flowchart TD\nA["查看预约"]\nB["查看确认时间"]\nA --> B',
+    caption: '按登记时间找到已确认的预约',
+  },
 };
 const course = {
   id: 'lesson',
@@ -89,20 +95,45 @@ async function readPage({
   selected = 'step-1',
   legacy = false,
   practiceAnswer = '',
+  practiceEnabled = false,
+  noQuestions = false,
+  retry = false,
 } = {}) {
-  const content = legacy ? { ...course.content, target: undefined } : course.content;
+  const content = {
+    ...course.content,
+    target: legacy ? undefined : course.content.target,
+    steps: noQuestions
+      ? course.content.steps.map((s) => ({ ...s, check: undefined }))
+      : course.content.steps,
+    practice: noQuestions ? [] : course.content.practice,
+  };
   const tree = await LessonContent({
     projectId: course.projectId,
     lessonId: course.id,
     explain,
     selected,
     practiceAnswer,
+    practiceEnabled,
     view: {
       kind: 'ready',
       course: { ...course, content },
       completed: false,
       chat: [],
       attempts: [],
+      stepAttempts: retry
+        ? {
+            'step-1': [
+              {
+                attemptId: 'attempt',
+                itemIndex: 0,
+                response: '我会查确认记录',
+                isCorrect: null,
+                retrySuggested: true,
+                feedback: '先找出谁已来过。',
+              },
+            ],
+          }
+        : {},
       answers: answered ? { 'step-1': '我会查确认记录' } : {},
     },
   });
@@ -111,8 +142,47 @@ async function readPage({
   return new Response(stream).text();
 }
 
-it('shows the saved route exercise and the prediction before prose, audio or answers', async () => {
+it('opens a lesson in reading mode with its diagram, narration and explanation up front', async () => {
   const html = await readPage();
+  expect(html).toContain('aria-checked="false"');
+  expect(html).toContain(step.diagram.caption);
+  expect(html.indexOf('<figure')).toBeLessThan(html.indexOf(step.body));
+  expect(html).toContain('朗读本步');
+  expect(html).toContain(step.body);
+  expect(html).not.toContain(question.prompt);
+  expect(html).not.toContain('给我一点提示');
+  expect(html).not.toContain('进入课后练习');
+  expect(html).toContain('第 1 步 · 共 2 步');
+});
+
+it('lets readers finish at the last lecture step, including courses with no exercises', async () => {
+  const html = await readPage({ selected: 'step-2', noQuestions: true, practiceEnabled: true });
+  expect(html).toContain('完成学习');
+  expect(html).toMatch(/回看第 .*1.* 步图示/);
+  expect(html).toContain(course.content.steps[1]!.body);
+  expect(html).not.toContain('role="switch"');
+  expect(html).toContain('查看路线中的学习目标');
+  expect(html).not.toContain('对照路线里的原练习');
+  expect(html).not.toContain('课后练习');
+});
+
+it('opens an old practice bookmark with the switch off without exposing any questions', async () => {
+  const html = await readPage({ selected: 'practice', practiceAnswer: '1' });
+  expect(html).toContain('打开本页的「课堂练习」');
+  expect(html).toContain('完成学习');
+  expect(html).not.toContain(question.prompt);
+  expect(html).not.toContain(question.answer);
+});
+
+it('retains a first retry as a prediction and keeps the solution off the client', async () => {
+  const html = await readPage({ practiceEnabled: true, answered: true, retry: true });
+  expect(vi.mocked(StepQuestion).mock.lastCall?.[0].question.solution).toBeUndefined();
+  expect(html).not.toContain(step.body);
+  expect(html).not.toContain(question.answer);
+});
+
+it('shows the saved route exercise and the prediction before prose, audio or answers', async () => {
+  const html = await readPage({ practiceEnabled: true });
   expect(vi.mocked(StepQuestion).mock.lastCall?.[0].question).toEqual({
     kind: question.kind,
     prompt: question.prompt,
@@ -136,7 +206,7 @@ it('shows the saved route exercise and the prediction before prose, audio or ans
 it.each([{ answered: true }, { explain: true }])(
   'shows the explanation on return or deliberate reveal %o',
   async (mode) => {
-    const html = await readPage(mode);
+    const html = await readPage({ ...mode, practiceEnabled: true });
     expect(html).toContain(course.content.target.criteria[0]);
     expect(html).toContain(question.answer);
     expect(html).toContain(step.body);
@@ -154,7 +224,7 @@ it('reads a legacy lesson or a step without a question', async () => {
 });
 
 it('sends reference answers to the practice client only for the item deliberately revealed', async () => {
-  const html = await readPage({ selected: 'practice', practiceAnswer: '2' });
+  const html = await readPage({ selected: 'practice', practiceAnswer: '2', practiceEnabled: true });
   const props = vi
     .mocked(CoursePractice)
     .mock.calls.slice(-2)

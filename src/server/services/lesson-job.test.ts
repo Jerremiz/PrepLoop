@@ -115,15 +115,15 @@ databaseTest(
     await db
       .update(projects)
       .set({
-        intakeGoal: '准备项目经理面试',
+        intakeGoal: '准备项目经理面试，想先看示范。候选人履历节选。目标岗位职责节选。',
         intakeSnapshot: {
           plan: {
             title: '项目经理练习',
             roleName: '项目经理',
             summary: '练习排定优先级和解释取舍。',
             bank: null,
-            resumeExcerpt: null,
-            jdExcerpt: null,
+            resumeExcerpt: '候选人履历节选。',
+            jdExcerpt: '目标岗位职责节选。',
             areas: [
               { title: '供应决策', topics: [task] },
               { title: '风险判断', topics: [{ ...task, title: '决定是否改期' }] },
@@ -174,7 +174,22 @@ databaseTest(
 
     const source = { kind: 'skill', skillId: 'open.practice1.topic1' } as const;
     expect((await resolveLesson(ctx, projectId, source)).input.materials.requirements).toEqual([]);
-    const legacy = await resolveLesson(ctx, projectId, source, true);
+    expect((await resolveLesson(ctx, projectId, source)).input.materials.learnerGoal).toBe(
+      '准备项目经理面试，想先看示范。',
+    );
+    const prior = await resolveLesson(ctx, projectId, source, 2);
+    expect(prior.input.materials.learnerGoal).toBeUndefined();
+    expect(prior.sourceHash).not.toBe((await resolveLesson(ctx, projectId, source)).sourceHash);
+    const priorId = await enqueueJob(ctx, {
+      type: lessonJobType,
+      idempotencyKey: prior.basis,
+      payload: { projectId, source, basis: prior.basis, version: 2, sourceHash: prior.sourceHash },
+    });
+    await runNextJob(db, 'previous', handlers(new FakeLLM()));
+    expect((await readLesson(ctx, projectId, priorId))?.content.target).toEqual(
+      lesson?.content.target,
+    );
+    const legacy = await resolveLesson(ctx, projectId, source, 1);
     const legacyId = await enqueueJob(ctx, {
       type: lessonJobType,
       idempotencyKey: legacy.basis,

@@ -1,9 +1,12 @@
-import Image from 'next/image';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, BookOpen, ChevronDown, ExternalLink } from 'lucide-react';
 import { JobProgress } from '@/components/common/job-progress';
 import { RefreshWhilePending } from '@/components/common/refresh-while-pending';
+import { updateLessonPracticePreference } from '@/app/(workspace)/account/actions';
+import { canShowSolution } from '@/lib/classroom';
+import { LessonVisual } from './lesson-visual';
+import { PracticeSwitch } from '@/components/lessons/practice-switch';
 import { LessonReader } from '@/components/lessons/lesson-reader';
 import { CompleteCourse, CoursePractice } from '@/components/lessons/course-practice';
 import { ClassroomChat } from '@/components/lessons/classroom-chat';
@@ -14,7 +17,6 @@ import { StartLesson } from '@/components/lessons/start-lesson';
 import { Card } from '@/components/ui/card';
 import { reviewPath } from '@/lib/review-detail';
 import type { Lesson, LessonSource, LessonStepTarget } from '@/lib/lesson';
-import { lessonDiagramRenderer } from '@/server/domain/lesson-diagram';
 import type { lessonWorkspace } from '@/server/services/lesson-workspace';
 import { completeAction, practiceAction, submitLessonAnswer } from './actions';
 
@@ -64,7 +66,7 @@ export function LessonGenerationStatus({
         <>
           <JobProgress
             status={view.status}
-            step={view.status === 'cancelled' ? '短课生成已取消' : '正在准备讲解、图示和练习'}
+            step={view.status === 'cancelled' ? '短课生成已取消' : '正在准备讲解和图示'}
             action={view.status === 'cancelled' && retry}
           />
           {view.status !== 'cancelled' && <RefreshWhilePending />}
@@ -74,19 +76,30 @@ export function LessonGenerationStatus({
   );
 }
 
-async function StepExplanation({
+function StepExplanation({
   step,
   target,
   sourceNumbers,
+  previousVisual,
 }: {
   step: Lesson['steps'][number];
   target: LessonStepTarget;
   sourceNumbers: number[];
+  previousVisual?: { number: number; diagram: NonNullable<Lesson['steps'][number]['diagram']> };
 }) {
-  const svg = step.diagram && (await lessonDiagramRenderer())(step.diagram.code);
-  const dimensions = svg?.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/);
   return (
     <section aria-label="本步讲解" className="grid min-w-0 gap-3">
+      {step.diagram && <LessonVisual diagram={step.diagram} />}
+      {previousVisual && (
+        <details className="grid min-w-0">
+          <summary className="text-meta text-primary-soft-foreground w-fit cursor-pointer py-1 font-medium">
+            回看第 {previousVisual.number} 步图示
+          </summary>
+          <div className="mt-2 min-w-0">
+            <LessonVisual diagram={previousVisual.diagram} />
+          </div>
+        </details>
+      )}
       <div className="flex flex-wrap items-start gap-3">
         <StepNarration target={target} />
         <details className="group text-meta min-w-0 flex-1">
@@ -98,23 +111,6 @@ async function StepExplanation({
         </details>
       </div>
       <p className="text-body leading-relaxed whitespace-pre-line">{step.body}</p>
-      {step.diagram && svg && dimensions && (
-        <figure id="lesson-diagram" className="grid min-w-0 gap-2">
-          <div className="rounded-item border-border overflow-x-auto border">
-            <Image
-              unoptimized
-              className="mx-auto block h-auto max-w-none"
-              src={'data:image/svg+xml;base64,' + Buffer.from(svg).toString('base64')}
-              width={Math.ceil(Number(dimensions[1]))}
-              height={Math.ceil(Number(dimensions[2]))}
-              alt={step.diagram.caption}
-            />
-          </div>
-          <figcaption className="text-meta text-muted-foreground">
-            {step.diagram.caption}
-          </figcaption>
-        </figure>
-      )}
       {sourceNumbers.length > 0 && (
         <div className="text-caption text-muted-foreground flex flex-wrap gap-3">
           {sourceNumbers.map((number) => (
@@ -134,36 +130,50 @@ export async function LessonContent({
   selected,
   explain,
   practiceAnswer,
+  practiceEnabled,
   view,
 }: ViewProps & {
   selected?: string | string[];
   explain: boolean;
   practiceAnswer?: string | string[];
+  practiceEnabled: boolean;
   view: Extract<Workspace, { kind: 'ready' }>;
 }) {
   const { content, retrieval, source } = view.course;
   const sources = retrieval.hits
     .map((hit, i) => ({ ...hit, number: i + 1 }))
     .filter((hit) => content.sourcePassageIds.includes(hit.passageId));
+  const hasPractice = content.practice.length > 0;
+  const hasQuestions = hasPractice || content.steps.some((item) => item.check);
   const chapters = [
     ...content.steps.map(({ id, title }) => ({ id, title })),
-    { id: 'practice', title: '课后自测' },
+    ...((practiceEnabled && hasPractice) || selected === 'practice'
+      ? [{ id: 'practice', title: hasPractice ? '课后练习' : '完成本课' }]
+      : []),
   ];
   const at = selected === undefined ? 0 : chapters.findIndex((chapter) => chapter.id === selected);
   if (at < 0) notFound();
   const step = content.steps[at];
+  const recentVisual = content.steps
+    .slice(0, at + 1)
+    .reverse()
+    .find((s) => s.diagram);
+  const diagramStep = recentVisual ?? content.steps.find((s) => s.diagram);
   const answer = step ? view.answers[step.id] : undefined;
-  const predicting = Boolean(step?.check && answer === undefined && !explain);
+  const attempts = step ? (view.stepAttempts[step.id] ?? []) : [];
+  const answered = canShowSolution(attempts) || (attempts.length === 0 && answer !== undefined);
+  const predicting = Boolean(practiceEnabled && step?.check && !answered && !explain);
   const courseTarget = { projectId, lessonId };
   let panel;
   if (step) {
     const target = { projectId, lessonId, stepId: step.id };
     panel = (
       <>
-        {step.check && (
+        {practiceEnabled && step.check && (
           <StepQuestion
             question={presentQuestion(step.check, !predicting)}
             initial={answer}
+            attempts={attempts}
             revealed={explain}
             revealHref={
               predicting
@@ -176,10 +186,24 @@ export async function LessonContent({
         {!predicting && (
           <StepExplanation
             step={step}
+            previousVisual={
+              !step.diagram && recentVisual?.diagram
+                ? {
+                    number: content.steps.indexOf(recentVisual) + 1,
+                    diagram: recentVisual.diagram,
+                  }
+                : undefined
+            }
             target={target}
             sourceNumbers={sources
               .filter((s) => step.sourcePassageIds.includes(s.passageId))
               .map((s) => s.number)}
+          />
+        )}
+        {at === content.steps.length - 1 && (
+          <CompleteCourse
+            completed={view.completed}
+            submit={completeAction.bind(null, courseTarget)}
           />
         )}
       </>
@@ -187,19 +211,23 @@ export async function LessonContent({
   } else {
     panel = (
       <div id="practice" className="grid gap-3">
-        {content.practice.map((q, i) => {
-          const attempts = view.attempts.filter((a) => a.itemIndex === i);
-          const showAnswer = attempts.length > 0 || practiceAnswer === String(i + 1);
-          return (
-            <CoursePractice
-              key={i}
-              question={presentQuestion(q, showAnswer)}
-              itemIndex={i}
-              attempts={attempts}
-              submit={practiceAction.bind(null, courseTarget)}
-            />
-          );
-        })}
+        {hasPractice && !practiceEnabled && (
+          <p className="text-body">打开本页的「课堂练习」，就可以在这里作答。</p>
+        )}
+        {practiceEnabled &&
+          content.practice.map((q, i) => {
+            const attempts = view.attempts.filter((a) => a.itemIndex === i);
+            const showAnswer = canShowSolution(attempts) || practiceAnswer === String(i + 1);
+            return (
+              <CoursePractice
+                key={i}
+                question={presentQuestion(q, showAnswer)}
+                itemIndex={i}
+                attempts={attempts}
+                submit={practiceAction.bind(null, courseTarget)}
+              />
+            );
+          })}
         <CompleteCourse
           completed={view.completed}
           submit={completeAction.bind(null, courseTarget)}
@@ -210,7 +238,20 @@ export async function LessonContent({
   return (
     <article className="mx-auto grid w-full max-w-[1060px] min-w-0 gap-4 wrap-anywhere">
       <header className="grid max-w-[720px] gap-2">
-        <Origin projectId={projectId} source={source} />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Origin projectId={projectId} source={source} />
+          {hasQuestions && (
+            <PracticeSwitch
+              enabled={practiceEnabled}
+              action={updateLessonPracticePreference.bind(null, {
+                ...courseTarget,
+                stepId:
+                  step?.id ??
+                  (practiceEnabled ? content.steps[content.steps.length - 1]!.id : 'practice'),
+              })}
+            />
+          )}
+        </div>
         <p className="text-caption text-muted-foreground flex items-center gap-1.5">
           <BookOpen aria-hidden className="size-4" />
           {source.kind === 'finding' ? '复盘后的短课' : '面试准备短课'}
@@ -221,39 +262,31 @@ export async function LessonContent({
         </p>
         <h1 className="text-heading font-semibold">{content.title}</h1>
         {source.kind === 'skill' && content.target ? (
-          <section
-            aria-label="路线里的练习"
-            className="bg-primary-soft rounded-item mt-1 grid gap-2 px-4 py-3"
-          >
-            <details className="group">
-              <summary className="text-meta text-primary-soft-foreground flex min-h-7 w-fit cursor-pointer list-none items-center gap-1.5 font-medium">
-                对照路线里的原练习
-                <ChevronDown aria-hidden className="size-4 group-open:rotate-180" />
-              </summary>
-              <p className="text-body mt-2 leading-relaxed whitespace-pre-line">
-                {content.target.exercise}
-              </p>
-            </details>
+          <details className="group text-meta text-muted-foreground">
+            <summary className="text-primary-soft-foreground flex min-h-7 w-fit cursor-pointer list-none items-center gap-1.5">
+              {practiceEnabled && hasQuestions ? '对照路线里的原练习' : '查看路线中的学习目标'}
+              <ChevronDown aria-hidden className="size-4 group-open:rotate-180" />
+            </summary>
+            <p className="text-body mt-2 leading-relaxed whitespace-pre-line">
+              {content.target.exercise}
+            </p>
             {!predicting && (
-              <details className="group text-meta">
-                <summary className="text-primary-soft-foreground flex min-h-7 w-fit cursor-pointer list-none items-center gap-1.5">
-                  对照路线要求与学习目标
-                  <ChevronDown aria-hidden className="size-4 group-open:rotate-180" />
-                </summary>
+              <>
+                <p className="mt-2 font-medium">路线要求</p>
                 <ul className="mt-1 grid list-disc gap-1 pl-5">
                   {content.target.criteria.map((criterion, i) => (
                     <li key={i}>{criterion}</li>
                   ))}
                 </ul>
-                <p className="mt-2 font-medium">本课学习目标</p>
+                <p className="mt-2 font-medium">学习目标</p>
                 <ul className="mt-1 grid list-disc gap-1 pl-5">
                   {content.objectives.map((objective, i) => (
                     <li key={i}>{objective}</li>
                   ))}
                 </ul>
-              </details>
+              </>
             )}
-          </section>
+          </details>
         ) : (
           !predicting && (
             <details className="group text-meta text-muted-foreground">
@@ -273,6 +306,7 @@ export async function LessonContent({
       <LessonReader
         chapters={chapters}
         at={at}
+        practiceEnabled={practiceEnabled}
         panel={panel}
         chat={
           <ClassroomChat
@@ -285,7 +319,7 @@ export async function LessonContent({
             sources={sources.map(({ passageId, number }) => ({ passageId, number }))}
           />
         }
-        firstDiagram={content.steps.find((s) => s.diagram)?.id}
+        diagramStepId={diagramStep?.id}
         sources={
           sources.length > 0 && (
             <Card className="grid gap-3">

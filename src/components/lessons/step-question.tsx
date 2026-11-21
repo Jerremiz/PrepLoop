@@ -1,7 +1,8 @@
 'use client';
 
-import { useActionState, useId, useState } from 'react';
+import { useActionState, useId, useRef, useState } from 'react';
 import Link from 'next/link';
+import type { PracticeAttempt } from '@/lib/classroom';
 import type { StepAnswerResult } from '@/lib/lesson';
 import type { PresentedQuestion } from './question-presentation';
 import { Button } from '../ui/button';
@@ -9,17 +10,49 @@ import { Button } from '../ui/button';
 export function StepQuestion({
   question,
   initial,
+  attempts = [],
   revealed,
   revealHref,
   action,
 }: {
   question: PresentedQuestion;
   initial?: string;
+  attempts?: PracticeAttempt[];
   revealed?: boolean;
   revealHref?: string;
   action: (state: StepAnswerResult, form: FormData) => Promise<StepAnswerResult>;
 }) {
-  const [result, submit, pending] = useActionState(action, {});
+  const [latest, ...earlier] = attempts;
+  const previousAttemptId = latest?.retrySuggested ? latest.attemptId : undefined;
+  const pendingRequest = useRef<{
+    response: string;
+    previousAttemptId?: string;
+    id: string;
+  } | null>(null);
+  const [result, submit, pending] = useActionState(
+    async (state: StepAnswerResult, form: FormData) => {
+      const response = String(form.get('answer') ?? '').trim();
+      let request = pendingRequest.current;
+      if (
+        !request ||
+        request.response !== response ||
+        request.previousAttemptId !== previousAttemptId
+      ) {
+        request = { response, previousAttemptId, id: crypto.randomUUID() };
+        pendingRequest.current = request;
+      }
+      form.set('attemptId', request.id);
+      if (previousAttemptId) form.set('previousAttemptId', previousAttemptId);
+      try {
+        const saved = await action(state, form);
+        if (saved.saved !== undefined) pendingRequest.current = null;
+        return saved;
+      } catch {
+        return { error: '未能确认保存，请再试一次。' };
+      }
+    },
+    {},
+  );
   const saved = result.saved ?? initial;
   const [draft, setDraft] = useState(initial ?? '');
   const id = useId();
@@ -67,12 +100,12 @@ export function StepQuestion({
           )}
         </fieldset>
         <div className="flex flex-wrap items-center gap-2">
-          {!answerMatches && (
-            <Button type="submit" disabled={pending || !draft.trim()}>
-              {pending ? '正在保存…' : '提交回答'}
+          {(!answerMatches || latest?.retrySuggested) && (
+            <Button type="submit" disabled={pending || !draft.trim() || answerMatches}>
+              {pending ? '正在听你的回答…' : latest?.retrySuggested ? '再试一次' : '提交回答'}
             </Button>
           )}
-          {revealHref && !answerMatches && (
+          {revealHref && (
             <Button asChild variant="ghost">
               <Link href={revealHref} prefetch={false}>
                 直接看讲解
@@ -86,7 +119,28 @@ export function StepQuestion({
           </p>
         )}
       </form>
-      {question.solution && (revealed || answerMatches) && (
+      {latest && (
+        <div role="status" className="bg-muted rounded-item grid gap-2 p-4">
+          <p className="text-meta font-semibold">
+            {latest.retrySuggested ? '给你一个提示' : '课堂反馈'}
+          </p>
+          <p className="text-body wrap-anywhere whitespace-pre-line">{latest.feedback}</p>
+        </div>
+      )}
+      {earlier.length > 0 && (
+        <details className="text-meta">
+          <summary className="text-primary-soft-foreground w-fit cursor-pointer">
+            之前的作答（{earlier.length}）
+          </summary>
+          {earlier.map((attempt) => (
+            <div key={attempt.attemptId} className="mt-2 grid gap-1">
+              <p>你的回答：{attempt.response}</p>
+              <p>{attempt.feedback}</p>
+            </div>
+          ))}
+        </details>
+      )}
+      {question.solution && (revealed || answerMatches || attempts.length > 0) && (
         <div
           id="lesson-answer"
           role="status"

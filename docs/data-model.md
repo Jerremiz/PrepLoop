@@ -23,7 +23,7 @@
 | 表 | 关键字段 | 说明 |
 | --- | --- | --- |
 | `users` | `id`, `email`, `email_verified`, `display_name`, `image?`, `role`, `created_at`, `updated_at` | 登录邮箱唯一，注册时从邮箱生成显示名，`email_verified` 默认 `false`。`user_role` 取 `member`（默认）或 `admin`。`users.id` 即账户的 `ownerId`。 |
-| `interview_settings` | `owner_id`（主键）、`main_question_count`、`max_follow_ups`、`voice`、`speed`、`auto_read` | 每个账户一份。朗读默认温柔女声、标准语速、关闭自动播放。保存朗读偏好与题量分别更新对应列。主问题 1–10 道，每题追问 0–5 次。尚未保存设置的账户使用 3 道主问题和最多 2 次追问。开场时场次保存完整计划和上限。 |
+| `interview_settings` | `owner_id`（主键）、`main_question_count`、`max_follow_ups`、`voice`、`speed`、`auto_read`、`lesson_practice_enabled` | 每个账户一份。朗读默认温柔女声、标准语速、关闭自动播放。保存朗读偏好与题量分别更新对应列。主问题 1–10 道，每题追问 0–5 次。尚未保存设置的账户使用 3 道主问题和最多 2 次追问。开场时场次保存完整计划和上限。课堂练习默认为关闭，缺少设置行的老账号也直接看课。 |
 | `accounts` | `id`, `owner_id`, `provider_id`, `account_id`, `password_hash?`, 凭据字段、时间戳 | Better Auth 的认证凭据。`(provider_id, account_id)` 唯一，邮箱密码方式保存密码哈希。 |
 | `sessions` | `id`, `owner_id`, `token`, `expires_at`, `ip_address?`, `user_agent?`, 时间戳 | `token` 唯一。认证库验证会话后，服务端使用它所属用户的 UUID。退出时撤销当前会话。 |
 | `verifications` | `id`, `identifier`, `value`, `expires_at`, 时间戳 | 认证库内部的临时验证记录，按 `identifier` 检索，可在用户建立前产生。 |
@@ -89,10 +89,10 @@
 | 表 | 关键字段 | 说明 |
 | --- | --- | --- |
 | `learning_tasks` | `owner_id`, `project_id`, `skill_id`, `origin`(`checklist`/`finding`), `origin_finding_id?`, `activity`(`learn`/`re_answer`/`supply_facts`/`clarify`), `status`, `retake_interview_id?` | 复盘发布时每条有后续行动的反馈生成一个 `pending` 任务，保存 `instruction`。短课通过 `lessons.learning_task_id` 回查这项任务。 |
-| `lessons` | `owner_id`, `project_id`, `skill_id`, `learning_task_id?`, `source`, `role_config_version`, `content`, `retrieval`, `prompt_ref`, `model`, `idempotency_key` | 完成时写入，ID 与后台任务相同。任务状态由 `jobs` 保存。来源为技能或复盘反馈，来源任务的复合外键核对账户与项目。JSON 正文包含每步和整课引用的段落 ID、随堂题和课后练习。路线来源的新课在 `content.target` 保存原练习 exercise 和评价点 criteria，老课与复盘来源允许没有该字段。`retrieval` 保存当时的检索快照。账户内幂等键唯一。 |
+| `lessons` | `owner_id`, `project_id`, `skill_id`, `learning_task_id?`, `source`, `role_config_version`, `content`, `retrieval`, `prompt_ref`, `model`, `idempotency_key` | 完成时写入，ID 与后台任务相同。任务状态由 `jobs` 保存。来源为技能或复盘反馈，来源任务的复合外键核对账户与项目。JSON 正文包含每步和整课引用的段落 ID、可选题和讲解。图示保存关系图或可校验的数值系列、版式数据。无题课程的课后练习数组为空。路线来源的新课在 `content.target` 保存原练习 exercise 和评价点 criteria，老课与复盘来源允许没有该字段。`retrieval` 保存当时的检索快照。账户内幂等键唯一。 |
 | `lesson_step_answers` | `owner_id`, `lesson_id`, `step_id`, `response` | 每位学员在每个有随堂题的步骤保留最近一次提交。复合外键限制课程归属，重复提交更新同一行。选择题须匹配原有选项，简答题须有正文。 |
 | `lesson_messages` | `owner_id`, `lesson_id`, `turn_id`, `step_id`, `role`, `content`, `cited_passage_ids text[]`, `created_at` | 一轮问答共享 turn ID，用户问题与助教完整回答一次写入。引用按课程快照校验。以账户、课程、轮次和角色为主键。 |
-| `practice_attempts` | `owner_id`, `lesson_id`, `attempt_id`, `item_index`, `response`, `is_correct?`, `feedback`, `created_at` | 题目按不可变课程正文中 `practice` 的数组下标定位。每次新提交追加一行，同次请求重试复用结果。单选按选项判定，简答仅保存文字反馈。 |
+| `practice_attempts` | `owner_id`, `lesson_id`, `attempt_id`, `item_index`, `step_id?`, `previous_attempt_id?`, `response`, `is_correct?`, `retry_suggested`, `feedback`, `created_at` | 记录随堂与课后尝试。随堂记录保存步骤 ID 和下标；课后记录按练习下标定位。新提交追加一行，重放相同请求可复用。重试须关联同账号、同课程、同题且曾返回提示的尝试。旧记录的步骤与前次标识为空，按原课后记录读取。 |
 | `fact_supplements` | `id`, `owner_id`, `project_id`, `review_id`, `qa_item_id`, `finding_id`, `skill_id?`, `kind`, `text`, `created_at`, `analysis?` | 每次提交追加一条用户自述。外键固定账号、项目、报告、问答与反馈。分析成功后写入一次结果、逐字引文、模型、PromptRef 和调用 ID |
 
 ### 2.6 系统
