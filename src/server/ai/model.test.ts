@@ -163,7 +163,7 @@ describe('lesson schema retries', () => {
     return { rows, spy, run };
   }
 
-  it.each(['lesson.generate', 'lesson.revise'] as const)(
+  it.each(['lesson.generate', 'lesson.revise', 'lesson.audit'] as const)(
     'gives %s one traceable full-object retry with safe field-level constraints',
     async (purpose) => {
       const { rows, spy, run } = trial(purpose);
@@ -189,7 +189,7 @@ describe('lesson schema retries', () => {
 
   it.each([
     ['review.direct_baseline', JSON.stringify(rejected)],
-    ['lesson.audit', JSON.stringify(rejected)],
+    ['lesson.audit', '{broken-json'],
     ['lesson.generate', '{broken-json'],
   ] as const)('leaves ordinary retries for %s unchanged', async (purpose, firstReply) => {
     const { rows, spy, run } = trial(purpose, firstReply);

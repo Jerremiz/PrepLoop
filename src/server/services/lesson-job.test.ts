@@ -269,6 +269,7 @@ databaseTest(
     const draft = lessonProgressSchema.parse(checkpoint!.state).initial.output;
     const { input } = await resolveLesson(ctx, projectId, source);
     const rejecting = {
+      timeCheck: null,
       checks: input.materials.criteria.map((_, i) => ({
         criterion: i + 1,
         task: null,

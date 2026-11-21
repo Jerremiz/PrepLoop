@@ -12,6 +12,10 @@ const lessonRules = new Set([
   'Use distinct content items and identifiers.',
   'Show every shared item once and emphasize one of them.',
   'The visual treatments must visibly differ.',
+  'Review the temporal decision named by the lesson plan.',
+  'Identify a displayed sentence for each explained path; mark absent relevant paths missing and revise them.',
+  'Identify actual teaching fields, use narration for the planned later outcome, and quote one of them in a required edit.',
+  'Quote a contiguous passage of the draft.',
 ]);
 
 function reason(issue: z.core.$ZodIssue): string {
@@ -59,6 +63,7 @@ export function prepareLessonSchemaRetry(
   originalSystem: string,
   schema: z.ZodType,
   issues: readonly z.core.$ZodIssue[],
+  purpose: 'lesson.generate' | 'lesson.revise' | 'lesson.audit',
 ) {
   const fields = new Set<string>();
   declaredFields(z.toJSONSchema(schema, { io: 'input' }), fields);
@@ -77,7 +82,9 @@ export function prepareLessonSchemaRetry(
     version: prompt.version + '.1',
     template:
       originalSystem +
-      '\n\n上次课程稿未通过结构校验。参考最后一条消息中的字段位置和约束，保留原任务场景和约束，按原材料与完整 schema 重新生成完整 JSON 对象。只返回完整课程。',
+      (purpose === 'lesson.audit'
+        ? '\n\n上次审课结果未通过结构校验。参考最后一条消息的字段位置和约束，重新核对原稿，按审课 schema 返回完整 JSON 对象。'
+        : '\n\n上次课程稿未通过结构校验。参考最后一条消息中的字段位置和约束，保留原任务场景和约束，按原材料与完整 schema 重新生成完整 JSON 对象。只返回完整课程。'),
   });
   return { ...prepared, diagnostics: [...new Set(lines)].join('\n') };
 }

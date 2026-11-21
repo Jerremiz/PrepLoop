@@ -166,6 +166,8 @@ export async function runLesson(
       ctx,
       signal,
       generate,
+      undefined,
+      plan?.output.timeFocus,
     );
     audit = { output, call: callSchema.parse(call) };
     await save(audit.output.edits.length ? 'revising' : 'publishing', { initial, audit });
@@ -206,6 +208,7 @@ export async function runLesson(
         signal,
         generate,
         finalAudit.output.edits,
+        plan?.output.timeFocus,
       );
       pass.audit = { output, call: callSchema.parse(call) };
       await save(output.edits.length ? 'revising' : 'publishing', {

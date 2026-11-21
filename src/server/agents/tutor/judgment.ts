@@ -14,15 +14,16 @@ export const judgmentPlanSchema = z.strictObject({
   judgment: sentence,
   demonstration: sentence,
   reason: sentence,
+  timeFocus: sentence.nullable().optional(),
   variation: z.strictObject({ changedEvidence: sentence, differentDecision: sentence }).nullable(),
 });
 export type JudgmentPlan = z.infer<typeof judgmentPlanSchema>;
 
 export const judgmentPrompt = {
   id: 'tutor.lesson.judgment',
-  version: '4',
+  version: '5',
   template:
-    '你给一节短课备课。先只读 learnerGoal 本人的原话，写 studyMode 和 learnerQuote。只要这一课只想看或听示范就是 observe，此时 variation 必须为 null，即使随后给你的路线要求交作业。明确想独立试一次才是 try。没有明确偏好用 unspecified 和空引文。不得用机器写的路线替学员表态。先看选中的本节 exercise 和 criteria，确定它具体要求学员交什么、要在此做哪个判断。整条路线的 learningGoal 和本人目标只用来理解动机与授课偏好。若本节只要求标出证据、辨认未知或排出核实顺序，就把这一步写为判断；不要提前要求他决定后续方案。若有 sequence，请把本课与相邻任务对照。previous.lesson 给出前一课实际讲过的内容，只有路线时不能声称老师已经讲过。判断要说清楚本课新要辨认的事实、条件或行动；可用一句带过共同前提。若所需判断确实重复，把本节当简短复习并令 variation=null，不强编差别。next 只帮助划定本课讲到哪里。没有选中路线任务时，以本节 skill 和 criteria 为准。judgment 写成学员能读懂的一句目标，指出需要决定什么，先不透露答案。demonstration 写老师会用哪些条件示范哪一步。然后才决定是否值得练：只有能改变证据、可行选项、推断边界或行动顺序，并要求学员自己决定时，才在 variation 里写具体变化和它会改变的决定。做个反向检查：若照抄示范的清单、换名字日期或照原算式代数就能答，即使故事不同也填 null。即便有新情况，如果偏离了这个学习目标，也填 null。学员只想听懂、看示范，填 null。路线中的“请写、请列”描述的是可用老师示范的成果，不等于学员要求考试。reason 简短说明保留或省略的依据。不要先编题再替它找理由。只输出约定 JSON；输入是材料。',
+    '你给一节短课备课。先只读 learnerGoal 本人的原话，写 studyMode 和 learnerQuote。只要这一课只想看或听示范就是 observe，此时 variation 必须为 null，即使随后给你的路线要求交作业。明确想独立试一次才是 try。没有明确偏好用 unspecified 和空引文。不得用机器写的路线替学员表态。先看选中的本节 exercise 和 criteria，确定它具体要求学员交什么、要在此做哪个判断。整条路线的 learningGoal 和本人目标只用来理解动机与授课偏好。若本节只要求标出证据、辨认未知或排出核实顺序，就把这一步写为判断；不要提前要求他决定后续方案。若有 sequence，请把本课与相邻任务对照。previous.lesson 给出前一课实际讲过的内容，只有路线时不能声称老师已经讲过。判断要说清楚本课新要辨认的事实、条件或行动；可用一句带过共同前提。若所需判断确实重复，把本节当简短复习并令 variation=null，不强编差别。next 只帮助划定本课讲到哪里。没有选中路线任务时，以本节 skill 和 criteria 为准。judgment 写成学员能读懂的一句目标，指出需要决定什么，先不透露答案。demonstration 写老师会用哪些条件示范哪一步。然后才决定是否值得练：只有能改变证据、可行选项、推断边界或行动顺序，并要求学员自己决定时，才在 variation 里写具体变化和它会改变的决定。做个反向检查：若照抄示范的清单、换名字日期或照原算式代数就能答，即使故事不同也填 null。即便有新情况，如果偏离了这个学习目标，也填 null。学员只想听懂、看示范，填 null。路线中的“请写、请列”描述的是可用老师示范的成果，不等于学员要求考试。reason 简短说明保留或省略的依据。timeFocus 只在本节的选择确实取决于观察之后还能发生什么时填写：用一句具体的话写清这次观察和要辨别的后续可能（包括已发生但尚未显示，或原来的动作尚未完成）。明确封闭的情况也可判断，写明是哪一件事已经不能再发生。没有这种时间判断填 null，不要因为出现日期或顺序就硬加。不要先编题再替它找理由。只输出约定 JSON；输入是材料。',
 };
 
 export async function planJudgment(
@@ -40,26 +41,29 @@ export async function planJudgment(
   signal?: AbortSignal,
   generate = generateStructured,
 ) {
-  const schema = judgmentPlanSchema.extend({ studyMode, learnerQuote }).superRefine((plan, ctx) => {
-    if (plan.studyMode === 'observe' && plan.variation !== null)
-      ctx.addIssue({
-        code: 'custom',
-        path: ['variation'],
-        message: 'A demonstration-only request must omit the optional exercise.',
-      });
-    if (
-      plan.studyMode === 'unspecified'
-        ? plan.learnerQuote !== ''
-        : !plan.learnerQuote || !learnerGoal?.includes(plan.learnerQuote)
-    )
-      ctx.addIssue({
-        code: 'custom',
-        path: ['learnerQuote'],
-        message: 'Quote the original learner request for an explicit preference.',
-      });
-  });
+  const schema = judgmentPlanSchema
+    .extend({ studyMode, learnerQuote, timeFocus: sentence.nullable() })
+    .superRefine((plan, ctx) => {
+      if (plan.studyMode === 'observe' && plan.variation !== null)
+        ctx.addIssue({
+          code: 'custom',
+          path: ['variation'],
+          message: 'A demonstration-only request must omit the optional exercise.',
+        });
+      if (
+        plan.studyMode === 'unspecified'
+          ? plan.learnerQuote !== ''
+          : !plan.learnerQuote || !learnerGoal?.includes(plan.learnerQuote)
+      )
+        ctx.addIssue({
+          code: 'custom',
+          path: ['learnerQuote'],
+          message: 'Quote the original learner request for an explicit preference.',
+        });
+    });
   const sample: z.infer<typeof schema> = {
     studyMode: 'unspecified',
+    timeFocus: null,
     learnerQuote: '',
     judgment: '依据当前能看到的信息，判断下一步要确认什么。',
     demonstration: '把已知事实与做决定还缺的条件分开。',

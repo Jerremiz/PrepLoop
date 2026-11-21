@@ -46,8 +46,28 @@ const auditCheck = z.strictObject({
   evidence: z.string().trim().min(1).max(140),
 });
 
+const timeReading = z.strictObject({
+  field: z.string().trim().min(1).max(64),
+  reading: z.string().trim().min(1).max(480),
+});
+const timePath = z.strictObject({
+  coverage: z.enum(['explained', 'missing', 'irrelevant']),
+  line: z.string().trim().min(1).max(80).nullable(),
+});
+export const timeCheckSchema = z
+  .strictObject({
+    verdict: z.enum(['supported', 'revise']),
+    observation: timeReading,
+    later: timeReading,
+    eventAfter: timePath,
+    visibleAfter: timePath,
+    decidingEvidence: timeReading,
+  })
+  .nullable();
+
 export const lessonAuditSchema = z.strictObject({
   checks: z.array(auditCheck),
+  timeCheck: timeCheckSchema.optional(),
   reviews: z
     .array(
       z.strictObject({

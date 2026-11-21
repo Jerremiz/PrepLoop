@@ -16,6 +16,7 @@ const materials: LessonMaterials = {
 };
 const observation = {
   studyMode: 'observe',
+  timeFocus: null,
   learnerQuote: '只想听讲解',
   judgment: '哪些证据仍然缺少？',
   demonstration: '逐项说明哪些信息已有出处。',
@@ -81,6 +82,7 @@ it('requires separate statistical and progression findings anchored to the actua
     },
   };
   const base = {
+    timeCheck: null,
     checks: [{ criterion: 1, task: 'step-1', evidence: '有明确数字。' }],
     edits: [{ quote: current.steps[0]!.narration, instruction: '分别说明两组观测。' }],
   };
@@ -127,4 +129,70 @@ it('requires separate statistical and progression findings anchored to the actua
   expect(
     (await run({ ...base, reviews: [statistics, population, progression] })).output.edits,
   ).toEqual(base.edits);
+});
+
+it('anchors a temporal conclusion to visible teaching and requires an actionable edit for an unsupported inference', async () => {
+  const draft = {
+    title: '名册更新',
+    objectives: ['决定是否放出候补席位。'],
+    practice: [],
+    steps: ['名单还没有新增名字。', '这批申请仍可被审核员批准。'].map((narration) => ({
+      title: '看名册',
+      body: '要核对这批申请的撤回回执。',
+      narration,
+      sourceNumbers: [],
+    })),
+  };
+  const check = {
+    eventAfter: { coverage: 'explained', line: 'step-2.narration/1' },
+    visibleAfter: { coverage: 'irrelevant', line: null },
+    observation: { field: 'step-1.narration', reading: '截止时名单上还没有名字。' },
+    later: { field: 'step-2.narration', reading: '仍可批准。' },
+    decidingEvidence: { field: 'step-2.body', reading: '回执是否覆盖这批申请。' },
+    verdict: 'supported',
+  };
+  const audit = {
+    checks: [{ criterion: 1, task: 'step-1', evidence: '观察名单。' }],
+    edits: [],
+    timeCheck: check,
+  };
+  const run = (value: unknown, focus: string | null) =>
+    auditLesson(
+      materials,
+      draft,
+      ctx,
+      undefined,
+      createModelAdapter(
+        new FakeLLM({
+          'lesson.audit': [value, value].map((v) => ({ content: JSON.stringify(v) })),
+        }),
+        'fake',
+      ).generateStructured,
+      undefined,
+      focus,
+    );
+  const focus = '观察后还能否分配同一席位？';
+  for (const invalid of [
+    null,
+    { ...check, verdict: 'revise' },
+    { ...check, eventAfter: { coverage: 'missing', line: null } },
+    { ...check, eventAfter: { coverage: 'explained', line: 'step-9.narration/1' } },
+    { ...check, eventAfter: { coverage: 'explained', line: 'step-2.body/1' } },
+    { ...check, eventAfter: { coverage: 'irrelevant', line: null } },
+    { ...check, later: { ...check.later, field: 'step-2.body' } },
+    { ...check, observation: { ...check.observation, field: 'objective-1' } },
+    { ...check, decidingEvidence: { ...check.decidingEvidence, field: 'step-9.body' } },
+  ]) {
+    await expect(run({ ...audit, timeCheck: invalid }, focus)).rejects.toMatchObject({
+      code: 'invalid_schema',
+    });
+  }
+  expect((await run(audit, focus)).output.timeCheck).toEqual(check);
+  const revise = {
+    ...audit,
+    timeCheck: { ...check, verdict: 'revise' },
+    edits: [{ quote: draft.steps[0]!.narration, instruction: '交代查的是哪一版名册。' }],
+  };
+  expect((await run(revise, focus)).output.edits).toEqual(revise.edits);
+  expect((await run({ ...audit, timeCheck: null }, null)).output.timeCheck).toBeNull();
 });

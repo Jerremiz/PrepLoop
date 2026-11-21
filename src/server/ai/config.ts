@@ -22,7 +22,7 @@ export const generationConfig = {
   'lesson.solve_choice': { reasoningEffort: 'high', maxTokens: 8192 },
   'lesson.transfer': { reasoningEffort: 'high', maxTokens: 8192 },
   'lesson.generate': { reasoningEffort: 'high', maxTokens: 24576 },
-  'lesson.audit': { reasoningEffort: 'high', maxTokens: 24576 },
+  'lesson.audit': { reasoningEffort: 'high', maxTokens: 49152 },
   'lesson.revise': { reasoningEffort: 'high', maxTokens: 24576 },
   'tutor.chat': { reasoningEffort: 'high', maxTokens: 2048 },
   'tutor.practice': { reasoningEffort: 'low', maxTokens: 2048 },

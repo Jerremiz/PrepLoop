@@ -261,7 +261,7 @@ it('revises only anchored audit issues and can resume the same draft', async () 
     createModelAdapter(
       new FakeLLM({
         'lesson.audit': [
-          { content: JSON.stringify({ checks: full.audit.output.checks, edits }) },
+          { content: JSON.stringify({ ...full.audit.output, edits }) },
           { content: JSON.stringify(full.audit.output) },
         ],
         'lesson.revise': [{ content: JSON.stringify(corrected) }],
@@ -281,7 +281,7 @@ it('revises only anchored audit issues and can resume the same draft', async () 
     'lesson.audit',
   ]);
   const invalid = {
-    checks: full.audit.output.checks,
+    ...full.audit.output,
     edits: [{ quote: '初稿里没有的引文', instruction: '重写。' }],
   };
   await expect(

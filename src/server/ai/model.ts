@@ -86,8 +86,19 @@ export function createModelAdapter(transport: ModelTransport, model: string) {
         requireComplete(row.finishReason, Boolean(content.trim()));
         const parsed = parseOutput(content, schema);
         if (!parsed.success) {
-          if (attempt === 1 && (purpose === 'lesson.generate' || purpose === 'lesson.revise')) {
-            const retry = prepareLessonSchemaRetry(prompt, prepared.system, schema, parsed.issues);
+          if (
+            attempt === 1 &&
+            (purpose === 'lesson.generate' ||
+              purpose === 'lesson.revise' ||
+              purpose === 'lesson.audit')
+          ) {
+            const retry = prepareLessonSchemaRetry(
+              prompt,
+              prepared.system,
+              schema,
+              parsed.issues,
+              purpose,
+            );
             request = {
               ...request,
               system: retry.system,

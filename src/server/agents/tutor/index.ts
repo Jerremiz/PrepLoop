@@ -9,7 +9,13 @@ import {
   lessonRevisionPrompt,
   lessonTimingAuditPrompt,
 } from './prompts';
-import { lessonAuditSchema, tutorSchema, type LessonDraft, type LessonAudit } from './schema';
+import {
+  lessonAuditSchema,
+  timeCheckSchema,
+  tutorSchema,
+  type LessonDraft,
+  type LessonAudit,
+} from './schema';
 
 export interface RouteNeighbor {
   title: string;
@@ -134,6 +140,7 @@ export function auditLesson(
   signal?: AbortSignal,
   generate = generateStructured,
   priorEdits?: LessonAudit['edits'],
+  timeFocus?: JudgmentPlan['timeFocus'],
 ) {
   const questions = [
     ...draft.steps.flatMap((step) => (step.check ? [step.check] : [])),
@@ -190,7 +197,30 @@ export function auditLesson(
     conclusion: 'supported' as const,
     reason: '此处讲解能用所给材料说明。',
   }));
+  // Line identifiers let the reviewer point to a literal sentence without putting user text in the system example.
+  const evidenceLines: Record<string, string> = {};
+  for (const [field, value] of draftFields) {
+    if (!/^step-\d+\.(body|narration|caption)$/.test(field)) continue;
+    const sentences = value
+      .split(/(?<=[。！？!?])|\n+/u)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    sentences.forEach((sentence, i) => {
+      evidenceLines[field + '/' + (i + 1)] = sentence;
+    });
+  }
+  const narration = 'step-1.narration';
   const sample = {
+    timeCheck: timeFocus
+      ? {
+          verdict: 'supported' as const,
+          eventAfter: { coverage: 'explained' as const, line: narration + '/1' },
+          visibleAfter: { coverage: 'irrelevant' as const, line: null },
+          observation: { field: narration, reading: '说明观察发生时所见的事实。' },
+          later: { field: narration, reading: '结合过程说明之后还有什么可能。' },
+          decidingEvidence: { field: narration, reading: '明确判断所需的证据及其范围。' },
+        }
+      : null,
     ...(reviews.length > 0 && { reviews }),
     checks: materials.criteria.map((_, i) => ({
       criterion: i + 1,
@@ -202,7 +232,53 @@ export function auditLesson(
   return generate({
     purpose: 'lesson.audit',
     prompt: timingClaim ? lessonTimingAuditPrompt : lessonAuditPrompt,
-    schema: lessonAuditSchema.superRefine((audit, ctx) => {
+    schema: lessonAuditSchema.extend({ timeCheck: timeCheckSchema }).superRefine((audit, ctx) => {
+      const timing = audit.timeCheck;
+      if (!timing && timeFocus) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['timeCheck'],
+          message: 'Review the temporal decision named by the lesson plan.',
+        });
+      }
+      if (timing) {
+        const paths = [timing.eventAfter, timing.visibleAfter];
+        if (
+          paths.every((p) => p.coverage === 'irrelevant') ||
+          paths.some((p) =>
+            p.coverage === 'explained'
+              ? !p.line ||
+                !Object.hasOwn(evidenceLines, p.line) ||
+                (!!timeFocus && !p.line.includes('.narration/'))
+              : p.line !== null,
+          ) ||
+          (timing.verdict === 'supported' && paths.some((p) => p.coverage === 'missing'))
+        ) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['timeCheck'],
+            message:
+              'Identify a displayed sentence for each explained path; mark absent relevant paths missing and revise them.',
+          });
+        }
+        const refs = [timing.observation.field, timing.later.field, timing.decidingEvidence.field];
+        if (
+          refs.some(
+            (ref) =>
+              !draftFields.has(ref) || !/^step-\d+\.(body|narration|diagram|caption)$/.test(ref),
+          ) ||
+          (timeFocus && !timing.later.field.endsWith('.narration')) ||
+          (timing.verdict === 'revise' &&
+            !audit.edits.some((e) => refs.some((ref) => draftFields.get(ref)?.includes(e.quote))))
+        ) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['timeCheck'],
+            message:
+              'Identify actual teaching fields, use narration for the planned later outcome, and quote one of them in a required edit.',
+          });
+        }
+      }
       if (
         audit.checks.length !== materials.criteria.length ||
         audit.checks.some(
@@ -261,6 +337,8 @@ export function auditLesson(
           teachingSteps,
           draft,
           priorEdits,
+          timeFocus,
+          evidenceLines,
           reviewKinds,
           fieldNames: [...draftFields.keys()],
         }),
