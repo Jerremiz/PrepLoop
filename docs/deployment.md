@@ -19,6 +19,7 @@ docker save preploop:RELEASE -o preploop-RELEASE.tar
 | `POSTGRES_PASSWORD` | 用 `openssl rand -hex 32` 单独生成的随机值 |
 | `BETTER_AUTH_SECRET` | 用 `openssl rand -hex 48` 生成一次，后续更新保留并备份 |
 | `BETTER_AUTH_URL` | 浏览器访问的 HTTPS 源，含实际使用的非标准端口 |
+| `AUTH_ALLOW_SIGNUP` | 设为 `true` 时，登录页显示「注册账户」，访客可在 `/register` 自行注册。省略或设为 `false` 时关闭公开注册。 |
 | `PREPLOOP_PORT` | 宿主机回环端口，默认 3210 |
 | `SPEECH_PROVIDER` | 接入百炼时填 `aliyun`，并提供 `DASHSCOPE_API_KEY`。使用工作空间时同时填写 `DASHSCOPE_WORKSPACE_ID` |
 
@@ -37,7 +38,7 @@ Compose 等待 PostgreSQL 健康，执行版本里的追加迁移，迁移成功
 
 反向代理转发到 `http://127.0.0.1:3210`，传递真实的公开 Host 和 `X-Forwarded-Proto: https`。关闭响应缓冲以支持流式回复，为录音上传保留足够的请求体大小（当前上限 128 MiB，代理可设 130 MiB）。证书由入口维护者自动续期。PostgreSQL 无宿主机端口映射。
 
-使用已开通的成员账户登录，进入“账户”填写个人 DeepSeek API Key。线上固定使用个人 Key 模式。每位成员自行承担 DeepSeek 用量。Web 与 worker 的 `BETTER_AUTH_SECRET` 必须一致，改变该值后原有个人 Key 需要重新录入。生产 Web 默认关闭自助注册。
+使用已开通的成员账户登录，进入“账户”填写个人 DeepSeek API Key。线上固定使用个人 Key 模式。每位成员自行承担 DeepSeek 用量。Web 与 worker 的 `BETTER_AUTH_SECRET` 必须一致，改变该值后原有个人 Key 需要重新录入。修改服务器 `.env` 中的注册开关后，运行 `docker compose -f compose.production.yml up -d --no-deps --wait web` 使设置生效。
 
 ### 首次开通成员
 
