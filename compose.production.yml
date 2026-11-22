@@ -8,7 +8,7 @@ x-runtime: &runtime
     BETTER_AUTH_URL: ${BETTER_AUTH_URL:?Set the public HTTPS origin}
     BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set the persistent account secret}
     AI_PROVIDER: deepseek
-    AUTH_ALLOW_SIGNUP: 'false'
+    AUTH_ALLOW_SIGNUP: ${AUTH_ALLOW_SIGNUP:-false}
     SPEECH_PROVIDER: ${SPEECH_PROVIDER:-fake}
     DASHSCOPE_API_KEY:
     DASHSCOPE_WORKSPACE_ID:
