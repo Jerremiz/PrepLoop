@@ -275,6 +275,15 @@ describe('stream lifecycle', () => {
   });
 });
 
+it('leaves room for reasoning before a streamed classroom explanation', async () => {
+  const { generationParams } = await import('./config');
+  expect(generationParams('tutor.chat', 'text')).toMatchObject({
+    maxTokens: 8192,
+    reasoningEffort: 'high',
+    responseFormat: 'text',
+  });
+});
+
 it('applies the same configured output budget to both review stages and the direct baseline', async () => {
   vi.stubEnv('DEEPSEEK_REVIEW_MAX_TOKENS', '8192');
   try {

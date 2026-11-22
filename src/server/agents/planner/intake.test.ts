@@ -53,6 +53,32 @@ it('drafts from the goal without a catalog and retains an original non-technical
   );
 });
 
+it('retains a direct skill question and its application in the same route area after matching', async () => {
+  const input = {
+    goal: '准备客户研究岗位面试，想先听课。',
+    resume: '熟悉访谈提纲设计。',
+    jd: '',
+  };
+  const concept = {
+    title: '哪些问题可以临场调整',
+    exercise: '半结构式访谈和结构化访谈在提问方式上有什么区别？',
+    criteria: ['指出问题顺序能否调整', '说明出现新线索时可怎样追问'],
+  };
+  const route = {
+    ...draft,
+    areas: [{ ...draft.areas[0]!, topics: [concept, ...draft.areas[0]!.topics] }, draft.areas[1]!],
+  };
+  const llm = new FakeLLM({ 'planner.intake': [{ content: JSON.stringify(route) }] });
+  const calls = vi.spyOn(llm, 'complete');
+  const generate = createModelAdapter(llm, 'fake').generateStructured;
+  const planned = await draftIntake(input, ctx, undefined, generate);
+  const { plan } = await matchIntake(planned.output, [], ctx, undefined, generate);
+  expect(JSON.parse(calls.mock.calls[0]![0].messages[0]!.content)).toEqual(input);
+  expect(plan.areas[0]!.topics).toEqual(
+    route.areas[0]!.topics.map((item) => ({ ...item, catalogSkill: null })),
+  );
+});
+
 it('binds only valid references and does not replace an original exercise or its criteria', async () => {
   const bank = await loadRoleConfig('backend');
   const skillId = bank.skills[0]!.topics[0]!.skillId;

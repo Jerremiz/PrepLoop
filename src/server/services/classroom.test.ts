@@ -99,7 +99,7 @@ databaseTest(
   async ({ db }) => {
     const { ctx, outsider, target, other, passageId } = await classroom(db);
     const first = { turnId: randomUUID(), stepId: 'first', question: '哪个读取先发生？' };
-    const reply = vi.fn<typeof tutorReply>(() => chunks('看记录。', '【资料1】与资料[1]'));
+    const reply = vi.fn<typeof tutorReply>(async () => chunks('看记录。', '【资料1】与资料[1]'));
     expect(await collect(await askInClass(ctx, target, first, undefined, reply))).toEqual([
       { kind: 'delta', text: '看记录。' },
       { kind: 'delta', text: '【资料1】与资料[1]' },
@@ -118,13 +118,13 @@ databaseTest(
     ]);
     const third = { ...first, turnId: randomUUID() };
     await expect(
-      collect(await askInClass(ctx, target, third, undefined, () => chunks('资料[1][99]'))),
+      collect(await askInClass(ctx, target, third, undefined, async () => chunks('资料[1][99]'))),
     ).rejects.toThrow();
     await expect(
-      collect(await askInClass(ctx, target, third, undefined, () => chunks(' '))),
+      collect(await askInClass(ctx, target, third, undefined, async () => chunks(' '))),
     ).rejects.toThrow();
     const stop = new AbortController();
-    const interrupted = await askInClass(ctx, target, third, stop.signal, () =>
+    const interrupted = await askInClass(ctx, target, third, stop.signal, async () =>
       chunks('半句', '剩余'),
     );
     const reader = interrupted.getReader();

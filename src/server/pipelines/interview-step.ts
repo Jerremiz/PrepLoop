@@ -41,6 +41,7 @@ export async function runInterviewStep(
   const materials: InterviewMaterials = {
     roleName: role.name,
     focus: topic.focus,
+    round: { number: state.mainIndex + 1, total: state.plan.length },
     documents,
     history: state.turns.map(({ mainIndex, followUpIndex, question, answer }) => ({
       mainIndex,

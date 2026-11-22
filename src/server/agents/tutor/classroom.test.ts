@@ -199,7 +199,7 @@ it('keeps an open prompt when evidence can occur in multiple places', async () =
   expect(result.feedback).toBe('两份问卷中，哪些记录能支持你刚才的判断？');
 });
 
-it('grounds classroom explanations in the visible figure and distinguishes expected effects from observed outcomes', () => {
+it('grounds classroom explanations in the visible figure and distinguishes expected effects from observed outcomes', async () => {
   const stream = vi.fn(
     (_request: Parameters<typeof streamChat>[0]) => new ReadableStream<string>(),
   );
@@ -229,20 +229,79 @@ it('grounds classroom explanations in the visible figure and distinguishes expec
     stepId: 'step-1',
     question: '先看图。图上看见什么？之后仍可能改变吗？两句话即可。',
   };
-  tutorReply(ctx, visibleCourse, [], message, undefined, stream);
+  const adapter = createModelAdapter(new FakeLLM(), 'fake');
+  await tutorReply(ctx, visibleCourse, [], message, undefined, stream, adapter.generateStructured);
   expect(stream.mock.calls[0]![0].prompt.template).toContain('没有观察或测量相应结果');
   expect(stream.mock.calls[0]![0].messages[0]!.content).toContain('页面示意');
   expect(stream.mock.calls[0]![0].messages[0]!.content).toContain(step.narration);
-  expect(stream.mock.calls[0]![0].messages[0]!.content).toContain('读屏后确定下一步');
+  expect(stream.mock.calls[0]![0].messages[0]!.content).not.toContain('读屏后确定下一步');
+  expect(stream.mock.calls[0]![0].messages.at(-1)!.content).not.toContain('说明理由');
   expect(JSON.parse(stream.mock.calls[0]![0].messages.at(-1)!.content)).toMatchObject({
+    exercise: visibleCourse.content.target.exercise,
+    stepQuestion: question.prompt,
     questions: ['图上看见什么？', '之后仍可能改变吗？'],
     question: message.question,
   });
-  tutorReply(ctx, visibleCourse, [], { ...message, intent: 'hint' }, undefined, stream);
+  await tutorReply(ctx, visibleCourse, [], { ...message, intent: 'hint' }, undefined, stream);
   const hintInput = stream.mock.calls[1]![0].messages[0]!.content;
   expect(hintInput).toContain(question.prompt);
   expect(hintInput).not.toContain(question.answer);
   expect(hintInput).not.toContain('页面示意');
   expect(hintInput).not.toContain(step.narration);
   expect(hintInput).not.toContain('读屏后确定下一步');
+  expect(stream.mock.calls[1]![0].messages.at(-1)!.content).not.toContain('读屏后确定下一步');
+});
+
+it('verifies relationship rules against the current case and keeps an earlier tutor guess out of the answer', async () => {
+  const exercise = '报名页显示编号，后台会给受理回执。';
+  const input = {
+    turnId: 'ab6f33c3-0175-49da-b3db-883285b501f8',
+    stepId: 'step-1',
+    question: '换了编号就会收到一张新回执吗？',
+  };
+  const visibleCourse = {
+    content: {
+      title: '回执查询',
+      target: { exercise, criteria: ['说明已知情况'] },
+      objectives: ['说明依据'],
+      skillId: 'open.receipts',
+      sourcePassageIds: [],
+      practice: [],
+      steps: [],
+    },
+    retrieval: { ...retrievalDefaults, roleId: 'open', query: '', skillIds: [], hits: [] },
+  };
+  const mistaken = '这两个号码肯定相同。';
+  const history = [
+    { ...input, role: 'assistant' as const, content: mistaken, citedPassageIds: [] },
+  ];
+  const labels = { change: '更换报名编号', effect: '后台签发一张新的回执' };
+  const llm = new FakeLLM({
+    'tutor.ground': [
+      { content: JSON.stringify({ relation: { ...labels, ruleQuote: mistaken } }) },
+      { content: JSON.stringify({ relation: { ...labels, ruleQuote: null } }) },
+    ],
+  });
+  const inspect = vi.spyOn(llm, 'complete');
+  const stream = vi.fn(
+    (_request: Parameters<typeof streamChat>[0]) => new ReadableStream<string>(),
+  );
+  await tutorReply(
+    ctx,
+    visibleCourse,
+    history,
+    input,
+    undefined,
+    stream,
+    createModelAdapter(llm, 'fake').generateStructured,
+  );
+  expect(inspect).toHaveBeenCalledTimes(2);
+  expect(inspect.mock.calls[0]![0].messages[0]!.content).not.toContain(mistaken);
+  const finalInput = stream.mock.calls[0]![0].messages;
+  expect(JSON.stringify(finalInput)).not.toContain(mistaken);
+  expect(JSON.parse(finalInput.at(-1)!.content)).toMatchObject({
+    exercise,
+    question: input.question,
+    relation: { ...labels, ruleQuote: null },
+  });
 });

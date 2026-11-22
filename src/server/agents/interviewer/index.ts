@@ -19,7 +19,7 @@ export function askMainQuestion(
     prompt: questionPrompt,
     schema: mainQuestionSchema(materials),
     example: {
-      question: '假设需要比较两种可行方案，你会先确认什么约束？',
+      question: '围绕本轮考点向候选人提出的一个完整问题。',
       basis: null,
       questionTemplateId: null,
       targetCriterionIds: [],
@@ -29,8 +29,7 @@ export function askMainQuestion(
         (t) => !materials.history.some((turn) => turn.question === t.prompt),
       );
       return {
-        question:
-          template?.prompt ?? '面对「' + materials.focus + '」这一岗位任务，你会如何选择方案？',
+        question: template?.prompt ?? '你会怎样向同事解释「' + materials.focus + '」的关键原理？',
         questionTemplateId: template?.questionTemplateId ?? null,
         basis: null,
         targetCriterionIds: [],

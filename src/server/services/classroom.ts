@@ -280,7 +280,7 @@ export async function askInClass(
       },
     });
   const history = await messages(ctx, course.id, 12);
-  const stream = reply(
+  const stream = await reply(
     { ...ctx, related: { type: 'lesson_turn', id: turnId } },
     course,
     history,
