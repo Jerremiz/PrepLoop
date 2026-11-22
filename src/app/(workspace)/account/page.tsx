@@ -4,6 +4,8 @@ import { notFound } from 'next/navigation';
 import { SubmitButton } from '@/components/common/submit-button';
 import { Card } from '@/components/ui/card';
 import { requireOwner } from '@/server/next/auth';
+import { personalDeepSeekKeySuffix } from '@/server/services/deepseek-keys';
+import { DeepSeekKeyForm } from '@/components/account/deepseek-key-form';
 import {
   getAccountProfile,
   getInterviewSettings,
@@ -13,6 +15,7 @@ import {
 import { InterviewSettingsForm } from '@/components/interviews/settings-form';
 import { NarrationSettingsForm } from '@/components/interviews/narration-settings';
 import {
+  updateDeepSeekKey,
   updateInterviewSettings,
   updateLessonPracticePreference,
   updateNarrationSettings,
@@ -22,16 +25,18 @@ import { logout } from '@/app/(auth)/actions';
 
 export default async function AccountPage() {
   const ctx = await requireOwner();
-  const [profile, settings, narration, lessonPracticeEnabled] = await Promise.all([
+  const [profile, settings, narration, lessonPracticeEnabled, keySuffix] = await Promise.all([
     getAccountProfile(ctx, ctx.ownerId),
     getInterviewSettings(ctx),
     getNarrationSettings(ctx),
     getLessonPracticePreference(ctx),
+    personalDeepSeekKeySuffix(ctx),
   ]);
   if (!profile) notFound();
   return (
     <>
       <h1 className="text-heading font-semibold">我的账户</h1>
+      <DeepSeekKeyForm suffix={keySuffix} action={updateDeepSeekKey} />
       <Card className="grid max-w-2xl gap-2">
         <h2 className="text-title font-semibold">
           <Link

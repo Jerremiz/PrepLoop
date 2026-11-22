@@ -105,7 +105,9 @@ docs/                     文档
 
 ## 7 模型适配层（`src/server/ai/`）
 
-大模型只用 DeepSeek（[ADR-0003](decisions/0003-llm-deepseek.md)）。适配层只有两个实现：DeepSeek（官方 `openai` SDK + Chat Completions）和 FakeLLM，由 `AI_PROVIDER` 选择。业务代码只调用：
+大模型只用 DeepSeek，通过官方 `openai` SDK 调用 Chat Completions。网页按登录会话、worker 按任务记录取得 `ownerId`，适配层在每次请求前读取该账号当前的个人 Key，直连 DeepSeek 官方端点。缺少个人 Key 时，`AI_PROVIDER=deepseek` 返回可处理的凭据错误，`fake` 提供离线演示。独立评测和接口检查由运行者在进程中提供凭据。[ADR-0003](decisions/0003-llm-deepseek.md) · [ADR-0023](decisions/0023-personal-deepseek-keys.md)
+
+业务代码通过以下两个入口调用模型。
 
 ```ts
 generateStructured<T>({ purpose, prompt, messages, schema, example, ctx }): Promise<LlmResult<T>>

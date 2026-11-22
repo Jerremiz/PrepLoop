@@ -55,6 +55,7 @@ export function LessonGenerationStatus({
         <JobProgress
           status="failed"
           step="短课生成失败"
+          errorCode={view.error}
           reason={
             view.error === 'lesson_inputs_changed'
               ? '课程资料已更新，请重新生成。'

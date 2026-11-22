@@ -33,6 +33,7 @@ export function Planning({
         <JobProgress
           status="failed"
           step="生成未完成"
+          errorCode={job?.lastError}
           reason="目标和资料已保存，可以从这里重试。"
           action={
             <form action={retryPreparationIntake.bind(null, id)}>

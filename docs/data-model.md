@@ -24,6 +24,7 @@
 | 表 | 关键字段 | 说明 |
 | --- | --- | --- |
 | `users` | `id`, `email`, `email_verified`, `display_name`, `image?`, `role`, `created_at`, `updated_at` | 登录邮箱唯一，注册时从邮箱生成显示名，`email_verified` 默认 `false`。`user_role` 取 `member`（默认）或 `admin`。`users.id` 即账户的 `ownerId`。 |
+| `deepseek_keys` | `owner_id`（主键）、`encrypted_key`、`suffix` | 每个账户最多一条。密文带格式版本、随机 nonce 和认证标签，并绑定所属账户。页面仅查询末四位。验证成功后原子替换，移除即删除该行，旧账号从未配置状态开始。 |
 | `interview_settings` | `owner_id`（主键）、`main_question_count`、`max_follow_ups`、`voice`、`speed`、`auto_read`、`lesson_practice_enabled` | 每个账户一份。朗读默认温柔女声、标准语速、关闭自动播放。保存朗读偏好与题量分别更新对应列。主问题 1–10 道，每题追问 0–5 次。尚未保存设置的账户使用 3 道主问题和最多 2 次追问。开场时场次保存完整计划和上限。课堂练习默认为关闭，缺少设置行的老账号也直接看课。 |
 | `accounts` | `id`, `owner_id`, `provider_id`, `account_id`, `password_hash?`, 凭据字段、时间戳 | Better Auth 的认证凭据。`(provider_id, account_id)` 唯一，邮箱密码方式保存密码哈希。 |
 | `sessions` | `id`, `owner_id`, `token`, `expires_at`, `ip_address?`, `user_agent?`, 时间戳 | `token` 唯一。认证库验证会话后，服务端使用它所属用户的 UUID。退出时撤销当前会话。 |

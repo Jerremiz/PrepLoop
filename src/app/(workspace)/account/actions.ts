@@ -1,6 +1,6 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
+import { refresh, revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { lessonPath, lessonStepTarget, type LessonStepTarget } from '@/lib/lesson';
@@ -9,10 +9,31 @@ import { narrationSettingsSchema, type NarrationResult } from '@/lib/narration';
 import { interviewSettingsFormSchema, type SettingsResult } from '@/lib/interviews';
 import { requireOwner } from '@/server/next/auth';
 import {
+  removePersonalDeepSeekKey,
+  savePersonalDeepSeekKey,
+} from '@/server/services/deepseek-keys';
+import {
   saveInterviewSettings,
   saveLessonPracticePreference,
   saveNarrationSettings,
 } from '@/server/services/account';
+
+export async function updateDeepSeekKey(
+  _previous: { error?: string; message?: string },
+  form: FormData,
+): Promise<{ error?: string; message?: string }> {
+  const ctx = await requireOwner();
+  const intent = form.get('intent');
+  try {
+    if (intent === 'save') await savePersonalDeepSeekKey(ctx, form.get('apiKey'));
+    else if (intent === 'remove') await removePersonalDeepSeekKey(ctx);
+    else return { error: '请选择保存或移除 Key。' };
+  } catch (error) {
+    return { error: publicError(error).message };
+  }
+  refresh();
+  return { message: intent === 'save' ? '已验证并保存个人 Key。' : '已移除个人 Key。' };
+}
 
 export async function updateInterviewSettings(
   _previous: SettingsResult,

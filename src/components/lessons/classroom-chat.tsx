@@ -11,11 +11,16 @@ import {
   type CourseTarget,
 } from '@/lib/classroom';
 import { lessonPath } from '@/lib/lesson';
+import { isPersonalKeyErrorCode, personalKeyErrorMessage } from '@/lib/deepseek-key';
 import { Button } from '../ui/button';
 import { Card } from '../ui/card';
 
 async function consumeReply(response: Response, receive: (event: ChatEvent) => void) {
-  if (!response.ok || !response.body) throw new Error('unavailable');
+  if (!response.ok) {
+    const code: unknown = (await response.json().catch(() => null))?.code;
+    throw new Error(isPersonalKeyErrorCode(code) ? code : 'unavailable');
+  }
+  if (!response.body) throw new Error('unavailable');
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = '',
     saved = false;
@@ -101,8 +106,11 @@ export function ClassroomChat({
       if (question === draft.trim()) setDraft('');
       retry.current = null;
       router.refresh();
-    } catch {
-      if (!control.signal.aborted) setError('这次答疑未能确认保存，可以重新发送。');
+    } catch (cause) {
+      if (!control.signal.aborted) {
+        const code = cause instanceof Error ? cause.message : null;
+        setError(personalKeyErrorMessage(code) ?? '这次答疑未能确认保存，可以重新发送。');
+      }
     } finally {
       request.current = null;
       setStreaming(null);

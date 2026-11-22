@@ -23,6 +23,7 @@ import { JobFailure } from '../jobs/types';
 import { bankSnapshot, projectCurriculum, snapshotSchema } from './project-role';
 import { requestPreparation } from './prep-checklists';
 import { enqueueJob } from './jobs';
+import { requireAccountModelAccess } from './deepseek-keys';
 import { stageDocumentFile } from './project-documents';
 import { findMediaAsset } from '../db/repositories/media-assets';
 import { getEnv } from '../env';
@@ -99,6 +100,7 @@ export async function beginIntake(
           throw new AppError('conflict');
         return;
       }
+      await requireAccountModelAccess(tx);
       async function attach(kind: DocumentKind, file?: File) {
         if (!file) return null;
         const { source, text } = await stageDocumentFile(tx, id, file, storage);

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 import {
+  accountCallError,
   callError,
   finishAttempt,
   newAttempt,
@@ -57,7 +58,11 @@ const retryable = new Set<ModelCallError['code']>([
   'invalid_schema',
 ]);
 
-export function createModelAdapter(transport: ModelTransport, model: string) {
+export function createModelAdapter(
+  source: ModelTransport | ((ctx: CallContext) => Promise<ModelTransport>),
+  model: string,
+) {
+  const resolveTransport = typeof source === 'function' ? source : () => source;
   async function generateStructured<S extends z.ZodType>(input: StructuredInput<S>) {
     const { purpose, prompt, messages, schema, example, ctx, signal } = input;
     const prepared = prepareStructuredPrompt(prompt, schema, example);
@@ -75,6 +80,8 @@ export function createModelAdapter(transport: ModelTransport, model: string) {
     for (let attempt = 1; ; attempt++) {
       if (signal?.aborted) throw new ModelCallError('cancelled');
       await ctx.beforeCall?.(purpose);
+      if (signal?.aborted) throw new ModelCallError('cancelled');
+      const transport = await resolveTransport(ctx);
       if (signal?.aborted) throw new ModelCallError('cancelled');
       const row = newAttempt(transport.provider, request, promptRef, ctx, invocationId, attempt);
       let output: z.output<S>;
@@ -113,7 +120,7 @@ export function createModelAdapter(transport: ModelTransport, model: string) {
         const error = callError(cause, signal);
         await finishAttempt(ctx, row, error);
         if (attempt === 1 && retryable.has(error.code)) continue;
-        throw error;
+        throw accountCallError(ctx, error);
       }
       await finishAttempt(ctx, row);
       const { cacheHitInputTokens, cacheMissInputTokens, outputTokens, reasoningTokens } = row;
@@ -149,6 +156,8 @@ export function createModelAdapter(transport: ModelTransport, model: string) {
       if (signal.aborted) throw new ModelCallError('cancelled');
       await ctx.beforeCall?.(purpose);
       if (signal.aborted) throw new ModelCallError('cancelled');
+      const transport = await resolveTransport(ctx);
+      if (signal.aborted) throw new ModelCallError('cancelled');
       const row = newAttempt(transport.provider, request, promptRef, ctx);
       let failure: ModelCallError | undefined = new ModelCallError('cancelled');
       let hasText = false;
@@ -165,7 +174,7 @@ export function createModelAdapter(transport: ModelTransport, model: string) {
         failure = undefined;
       } catch (cause) {
         failure = callError(cause, signal);
-        throw failure;
+        throw accountCallError(ctx, failure);
       } finally {
         await finishAttempt(ctx, row, failure);
       }

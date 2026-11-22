@@ -1,4 +1,5 @@
 import type { generateStructured } from '../ai';
+import { isPersonalKeyErrorCode } from '../../lib/deepseek-key';
 import { ModelCallError } from '../ai/types';
 import { lessons } from '../db/schema';
 import { AppError } from '../errors';
@@ -102,7 +103,8 @@ export function createLessonHandler(generate?: typeof generateStructured): JobHa
       return { status: 'succeeded', ...published };
     } catch (error) {
       if (error instanceof LessonQualityError) throw new JobFailure('lesson_quality_review', false);
-      if (error instanceof AppError) throw new JobFailure('lesson_source_missing', false);
+      if (error instanceof AppError && !isPersonalKeyErrorCode(error.code))
+        throw new JobFailure('lesson_source_missing', false);
       if (error instanceof ModelCallError)
         throw new JobFailure(
           'lesson_' + error.code,

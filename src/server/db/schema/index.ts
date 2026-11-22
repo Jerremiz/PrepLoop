@@ -7,6 +7,7 @@ export {
   utterances,
 } from './interviews';
 export { accounts, sessions, verifications } from './auth';
+export { deepseekKeys } from './deepseek-keys';
 export { jobs, jobStatus } from './jobs';
 export { llmCalls } from './llm-calls';
 export { mediaAssetKind, mediaAssets } from './media-assets';

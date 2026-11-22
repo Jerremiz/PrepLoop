@@ -130,6 +130,7 @@
 | 认领令牌 | claim token | `claimToken` | 每次认领生成的 UUID，用于拒绝过期进程写回。任务等待用户时作为这次确认的 `waitToken`。 |
 | 步骤检查点 | checkpoint | `step`、`state` | 一起持久化的下一步及其恢复数据，例如已经提交的转写任务 ID。 |
 | 模型调用记录 | LLM call log | `llm_calls` | token、成本、耗时、模型、提示词版本 |
+| 个人 DeepSeek Key | personal DeepSeek API key | `deepseek_keys` | 登录用户为自己账号的在线模型调用提供的凭据。保存前的验证记为 `account.verify_key`。 |
 | 调用尝试 | call attempt | `invocationId`、`attempt` | 同一生成请求共用一个 UUID，尝试序号从 1 起计 |
 | 提示词引用 | prompt ref | `PromptRef` | `<promptId>@<version>#<hash8>` |
 

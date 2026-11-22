@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { RefreshWhilePending } from '@/components/common/refresh-while-pending';
 import { MaterialOptionsForm } from '@/components/materials/import-form';
 import { materialKindLabels, materialKinds } from '@/lib/personal-materials';
+import { personalKeyErrorMessage } from '@/lib/deepseek-key';
 import { requireOwner } from '@/server/next/auth';
 import { getJobStatus } from '@/server/services/jobs';
 import { materialDetail } from '@/server/services/personal-materials';
@@ -45,7 +46,9 @@ export default async function MaterialPage({
             {failed ? '整理未完成' : '已收到资料，正在整理'}
           </h2>
           <p className="text-meta text-muted-foreground">
-            {failed ? '原文已经保存，可以接着整理。' : '可以先离开，完成后回到这里查看。'}
+            {failed
+              ? (personalKeyErrorMessage(job?.lastError) ?? '原文已经保存，可以接着整理。')
+              : '可以先离开，完成后回到这里查看。'}
           </p>
           {failed ? (
             <form action={retryImport.bind(null, material.id)}>

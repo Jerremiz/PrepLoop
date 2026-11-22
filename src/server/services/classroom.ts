@@ -22,6 +22,7 @@ import {
 } from '../db/schema';
 import { AppError } from '../errors';
 import type { ServiceContext } from './context';
+import { requireAccountModelAccess } from './deepseek-keys';
 import { readLesson } from './lessons';
 
 async function requireCourse(ctx: ServiceContext, target: CourseTarget) {
@@ -279,6 +280,7 @@ export async function askInClass(
         controller.close();
       },
     });
+  await requireAccountModelAccess(ctx);
   const history = await messages(ctx, course.id, 12);
   const stream = await reply(
     { ...ctx, related: { type: 'lesson_turn', id: turnId } },

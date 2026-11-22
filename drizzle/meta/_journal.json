@@ -176,6 +176,13 @@
       "when": 1795338364062,
       "tag": "0024_project_material_topics",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1795345804510,
+      "tag": "0025_personal_deepseek_keys",
+      "breakpoints": true
     }
   ]
 }

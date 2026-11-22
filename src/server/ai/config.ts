@@ -8,6 +8,7 @@ const reviewParams = {
 } as const;
 
 export const generationConfig = {
+  'account.verify_key': { reasoningEffort: 'low', maxTokens: 1 },
   'planner.organize_material': { reasoningEffort: 'high', maxTokens: 16384 },
   'planner.match_material': { reasoningEffort: 'high', maxTokens: 4096 },
   'planner.match': { reasoningEffort: 'high', maxTokens: 8192 },
