@@ -31,6 +31,7 @@ export function prepareLesson(
     learnerGoal?: string;
     sequence?: LessonMaterials['sequence'];
     catalogSkill: string | null;
+    selectedTopic?: MaterialHint;
   },
 ) {
   const skill = role.skills
@@ -73,6 +74,7 @@ export function prepareLesson(
     skill: route?.title ?? skill.title,
     ...(route && {
       learningGoal: route.learningGoal,
+      ...(route.selectedTopic && { personalGoal: true }),
       ...(route.learnerGoal && { learnerGoal: route.learnerGoal }),
       exercise: route.exercise,
       ...(route.sequence && { sequence: route.sequence }),
@@ -86,8 +88,16 @@ export function prepareLesson(
     feedback,
     passages: retrieval.hits.map((h, i) => ({ number: i + 1, title: h.title, text: h.text })),
   };
-  return { skillId, retrieval, materials };
+  return {
+    skillId,
+    retrieval,
+    materials,
+    ...(route?.selectedTopic && { selectedTopic: route.selectedTopic }),
+  };
 }
+
+import { materialHintSchema, type MaterialHint } from '../../../lib/personal-materials';
+import { matchMaterialHints } from '../../agents/planner/personal-materials';
 
 // The actual calls retain their full usage and model metadata in llm_calls.
 const callSchema = z.object({
@@ -99,7 +109,8 @@ const callSchema = z.object({
 });
 
 const planned = z.object({ output: judgmentPlanSchema, call: callSchema });
-export const planCheckpointSchema = z.object({ plan: planned });
+const selectedHints = z.array(materialHintSchema).max(2).optional();
+export const planCheckpointSchema = z.object({ plan: planned, selectedHints });
 const reviewedQuestion = z.object({ output: transferSchema, call: callSchema });
 const authored = z.object({ output: draftSchema, call: callSchema });
 
@@ -111,6 +122,7 @@ export class LessonQualityError extends Error {}
 
 export const lessonProgressSchema = z.object({
   plan: planned.optional(),
+  selectedHints,
   transfer: reviewedQuestion.optional(),
   choiceCheck: z.object({ output: choiceCheckSchema, call: callSchema }).optional(),
   solution: z.object({ output: choiceSolutionSchema, call: callSchema }).optional(),
@@ -132,6 +144,7 @@ export async function runLesson(
       'generating' | 'checking_practice' | 'auditing' | 'revising' | 'publishing' | 'review_failed',
     progress: LessonProgress | z.infer<typeof planCheckpointSchema>,
   ) => Promise<void>,
+  candidates: MaterialHint[] = [],
 ) {
   const previous = progress && 'initial' in progress ? progress : undefined;
   let plan = progress?.plan;
@@ -141,14 +154,31 @@ export async function runLesson(
     plan = { output, call: callSchema.parse(call) };
     await checkpoint?.('generating', { plan });
   }
+  let hints = progress?.selectedHints;
+  if (plan && candidates.length && !hints && !previous) {
+    hints = await matchMaterialHints(
+      candidates,
+      [input.materials.skill, input.materials.exercise, plan.output.judgment]
+        .filter(Boolean)
+        .join(' '),
+      ctx,
+      signal,
+      generate,
+    );
+    await checkpoint?.('generating', { plan, selectedHints: hints });
+  }
+  const authorMaterials = hints?.length
+    ? { ...input.materials, personalAngles: hints.map((h) => h.focus) }
+    : input.materials;
   const save = (
     step: 'auditing' | 'revising' | 'publishing' | 'review_failed' | 'checking_practice',
     state: LessonProgress,
-  ) => checkpoint?.(step, { ...state, ...(plan && { plan }) });
+  ) =>
+    checkpoint?.(step, { ...state, ...(plan && { plan }), ...(hints && { selectedHints: hints }) });
   let initial = previous?.initial;
   if (!initial) {
     const { output, ...call } = await generateLesson(
-      input.materials,
+      authorMaterials,
       ctx,
       signal,
       generate,
@@ -185,7 +215,7 @@ export async function runLesson(
     let pass = revisions[index];
     if (!pass) {
       const { output, ...call } = await generateLesson(
-        input.materials,
+        authorMaterials,
         ctx,
         signal,
         generate,
@@ -310,6 +340,8 @@ export async function runLesson(
       previousLesson: { id: previousTopic.lesson.id, title: previousTopic.title },
     }),
     ...output,
+    ...(hints?.length && { personalReferences: hints }),
+    ...(input.selectedTopic && { selectedTopic: input.selectedTopic }),
     ...(plan && { independentJudgment: plan.output.judgment }),
     practice: keepPractice ? output.practice : [],
     skillId: input.skillId,

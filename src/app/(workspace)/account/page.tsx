@@ -1,4 +1,5 @@
-import { LogOut, Mail } from 'lucide-react';
+import Link from 'next/link';
+import { LibraryBig, LogOut, Mail } from 'lucide-react';
 import { notFound } from 'next/navigation';
 import { SubmitButton } from '@/components/common/submit-button';
 import { Card } from '@/components/ui/card';
@@ -31,6 +32,20 @@ export default async function AccountPage() {
   return (
     <>
       <h1 className="text-heading font-semibold">我的账户</h1>
+      <Card className="grid max-w-2xl gap-2">
+        <h2 className="text-title font-semibold">
+          <Link
+            href="/account/materials"
+            className="text-primary inline-flex items-center gap-2 hover:underline"
+          >
+            <LibraryBig aria-hidden className="size-5" />
+            补充我的题库
+          </Link>
+        </h2>
+        <p className="text-meta text-muted-foreground">
+          上传面经或学习资料，让 DeepSeek 整理成自己的练习考点。
+        </p>
+      </Card>
       <Card className="grid max-w-2xl gap-3">
         <h2 className="text-title font-semibold">短课设置</h2>
         <p className="text-meta text-muted-foreground">

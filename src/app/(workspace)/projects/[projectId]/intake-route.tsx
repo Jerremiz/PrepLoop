@@ -1,3 +1,4 @@
+import type { MaterialHint } from '@/lib/personal-materials';
 import { Activity, Waypoints, ChevronDown } from 'lucide-react';
 import Link from 'next/link';
 import { StartLesson } from '@/components/lessons/start-lesson';
@@ -54,14 +55,22 @@ export function Planning({
   );
 }
 
-export function GeneratedRoute({ projectId, snapshot }: { projectId: string; snapshot: unknown }) {
+export function GeneratedRoute({
+  projectId,
+  snapshot,
+  personalTopics = [],
+}: {
+  projectId: string;
+  snapshot: unknown;
+  personalTopics?: MaterialHint[];
+}) {
   const { plan, bank, matching } = snapshotSchema.parse(snapshot);
   const source = bank
     ? matching
       ? '先按目标规划，再匹配' + bank.name + '资料'
       : '参考' + bank.name + '题库'
     : '由 AI 按目标独立规划';
-  const { areas } = projectCurriculum(plan, bank, projectId);
+  const { areas } = projectCurriculum(plan, bank, projectId, personalTopics);
   return (
     <section
       id="preparation"
@@ -80,7 +89,11 @@ export function GeneratedRoute({ projectId, snapshot }: { projectId: string; sna
       </header>
       <ol className="grid gap-0">
         {areas.map((a, i) => (
-          <li key={a.areaId} className="grid grid-cols-[2rem_minmax(0,1fr)] gap-2 sm:gap-4">
+          <li
+            key={a.areaId}
+            id={a.areaId === 'personal' ? 'personal-topics' : undefined}
+            className="grid grid-cols-[2rem_minmax(0,1fr)] gap-2 sm:gap-4"
+          >
             <div aria-hidden className="flex flex-col items-center">
               <span className="bg-primary-soft text-primary-soft-foreground text-meta grid size-8 place-items-center rounded-full font-semibold">
                 {i + 1}

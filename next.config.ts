@@ -19,6 +19,7 @@ const nextConfig: NextConfig = {
     '/api/projects/*/recordings/*': ['./content/roles/*/*.yaml'],
     '/projects{,/**}': ['./content/roles/*/*.yaml'],
     '/projects': documentAssets,
+    '/account/materials': documentAssets,
     '/projects/*/documents/*': documentAssets,
   },
   experimental: { serverActions: { bodySizeLimit: '6mb' } },

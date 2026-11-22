@@ -133,9 +133,13 @@ export const stepSchema = z.strictObject({
   diagram: diagramSchema.optional(),
   check: practiceSchema.optional(),
 });
+import { materialHintSchema } from './personal-materials';
+
 export const lessonSchema = z.strictObject({
   skillId: text,
   independentJudgment: short.optional(),
+  personalReferences: z.array(materialHintSchema).max(2).optional(),
+  selectedTopic: materialHintSchema.optional(),
   previousLesson: z.strictObject({ id: z.uuid(), title: text }).optional(),
   target: z.strictObject({ exercise: text, criteria: z.array(text).min(1) }).optional(),
   title: text.max(100),

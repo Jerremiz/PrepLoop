@@ -14,6 +14,7 @@ import { lessonDiagramRenderer } from '../../domain/lesson-diagram';
 import {
   lessonAuditPrompt,
   lessonPrompt,
+  personalLessonVersion,
   lessonRevisionPrompt,
   lessonTimingAuditPrompt,
 } from './prompts';
@@ -47,6 +48,8 @@ export interface LessonMaterials {
   learningGoal?: string;
   learnerGoal?: string;
   questionReferences?: string[];
+  personalAngles?: string[];
+  personalGoal?: boolean;
   criteria: string[];
   requirements: string[];
   passages: { number: number; title: string; text: string }[];
@@ -149,9 +152,23 @@ export async function generateLesson(
   decisionPlan?: JudgmentPlan,
 ) {
   const sample = example(decisionPlan?.visualExperiment);
+  const base = revision ? lessonRevisionPrompt : lessonPrompt;
   return generate({
     purpose: revision ? 'lesson.revise' : 'lesson.generate',
-    prompt: revision ? lessonRevisionPrompt : lessonPrompt,
+    prompt:
+      materials.personalGoal || materials.personalAngles?.length
+        ? {
+            ...base,
+            id: base.id + (materials.personalGoal ? '.elective' : '.personal'),
+            version: base.version + '-' + (materials.personalGoal ? personalLessonVersion : '1'),
+            template:
+              base.template +
+              '\n私人资料中筛出的 personalAngles 只是未核实的考点问法。已有判断与任务优先，可借用与它相符的提问角度。不要采信问句里的预设、把它当事实或学员经历、把它作为评价依据或资料引文。' +
+              (materials.personalGoal
+                ? '\n本课由学员主动选了 exercise。项目总目标只作背景，例子和结论应直接帮助完成这个决定。若证据只解释过程中的某一步，指出它改变了哪个动作、还不能推断哪一步。用最少的必要事实把这项判断讲透。题目没有要求了解的内部实现、精确位数、具体版本和指令行为可以省去；只在选择它们确实会改变本题决定且有把握时展开。区分例子给定的规则与对真实系统的断言。'
+                : ''),
+          }
+        : base,
     schema: tutorSchema(
       materials.passages.length,
       await lessonDiagramRenderer(),
@@ -161,7 +178,16 @@ export async function generateLesson(
     offlineOutput: () =>
       revision?.draft ??
       (decisionPlan?.visualExperiment ? sample : offlineLesson(materials, decisionPlan)),
-    messages: [{ role: 'user', content: JSON.stringify({ materials, decisionPlan, ...revision }) }],
+    messages: [
+      {
+        role: 'user',
+        content: JSON.stringify({
+          materials: materials.personalGoal ? { ...materials, learnerGoal: undefined } : materials,
+          decisionPlan,
+          ...revision,
+        }),
+      },
+    ],
     ctx,
     signal,
   });
@@ -306,9 +332,19 @@ export async function auditLesson(
     })),
     edits: [],
   };
+  const auditInstructions = timingClaim ? lessonTimingAuditPrompt : lessonAuditPrompt;
   const result = await generate({
     purpose: 'lesson.audit',
-    prompt: timingClaim ? lessonTimingAuditPrompt : lessonAuditPrompt,
+    prompt: materials.personalGoal
+      ? {
+          ...auditInstructions,
+          id: auditInstructions.id + '.elective',
+          version: auditInstructions.version + '-' + personalLessonVersion,
+          template:
+            auditInstructions.template +
+            '\n这是学员主动加入的具体考点。检查问题里自带的假设，并逐句核对正文、图注和口播对机制的解释。凡声称某个条件会使一件事更可能、更早或一定发生，找出题设或可靠知识支持的具体动作。若条件只影响某一步的比较或选择，却被说成也改变了另一步的机会，把原话和正确的因果关系写进 edits。先逐条核对 mechanismClaims 里每个谓语；有两个先后步骤时，分别看前一步怎样取得对象、后一步怎样比较或决定。后一步所用的信息若不能解释前一步发生的概率，把原句指给作者重写。遇到未由题意或可信资料支撑的实现细节，优先删去多余断言。',
+        }
+      : auditInstructions,
     schema: currentLessonAuditSchema.superRefine((audit, ctx) => {
       for (const message of readingIssues(audit.reading, draftFields)) {
         ctx.addIssue({ code: 'custom', path: ['reading'], message });
@@ -427,6 +463,13 @@ export async function auditLesson(
           priorEdits,
           timeFocus,
           evidenceLines,
+          ...(materials.personalGoal && {
+            mechanismClaims: Object.fromEntries(
+              Object.entries(evidenceLines).filter(([, s]) =>
+                /更可能|更有可能|更容易|更大机会|优先被|一定成功|一定会|必然会/.test(s),
+              ),
+            ),
+          }),
           openingIdentifiers: identifiers,
           interactiveReadings,
           reviewKinds,

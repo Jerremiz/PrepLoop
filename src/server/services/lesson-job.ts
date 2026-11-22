@@ -28,6 +28,7 @@ export function createLessonHandler(generate?: typeof generateStructured): JobHa
         source,
         parsed.data.version ?? 1,
         parsed.data.version === 4 ? parsed.data.previousLessonId : undefined,
+        parsed.data.version === 4 ? (parsed.data.materialCandidates ?? []) : [],
       );
       const inputsMatch = parsed.data.sourceHash
         ? resolved.sourceHash === parsed.data.sourceHash
@@ -60,6 +61,7 @@ export function createLessonHandler(generate?: typeof generateStructured): JobHa
           await checkpoint({ step, state });
           stage = step;
         },
+        resolved.candidates,
       );
       const published = {
         ...saved,

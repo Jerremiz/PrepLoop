@@ -16,7 +16,16 @@ export function askMainQuestion(
 ) {
   return generate({
     purpose: 'interview.question',
-    prompt: questionPrompt,
+    prompt: materials.personalAngles?.length
+      ? {
+          ...questionPrompt,
+          id: questionPrompt.id + '.personal',
+          version: questionPrompt.version + '-1',
+          template:
+            questionPrompt.template +
+            '\npersonalAngles 是私人面经中与本轮相符的可选考点问法。自行核实问题前提，只用它启发提问。不能作为经历证据、答案或题库模板。题意重复时另选与 focus 相符的角度。',
+        }
+      : questionPrompt,
     schema: mainQuestionSchema(materials),
     example: {
       question: '围绕本轮考点向候选人提出的一个完整问题。',

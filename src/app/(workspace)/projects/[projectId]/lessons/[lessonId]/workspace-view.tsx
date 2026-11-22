@@ -261,6 +261,45 @@ export async function LessonContent({
             ' · 根据岗位要点生成'}
         </p>
         <h1 className="text-heading font-semibold">{content.title}</h1>
+        {content.selectedTopic && (
+          <Link
+            className="text-meta text-primary w-fit hover:underline"
+            href={
+              '/account/materials/' +
+              content.selectedTopic.materialId +
+              '?item=' +
+              content.selectedTopic.itemId +
+              '#item-' +
+              content.selectedTopic.itemId
+            }
+          >
+            查看我加入这个考点时的原文
+          </Link>
+        )}
+        {!!content.personalReferences?.length && (
+          <details className="text-meta text-muted-foreground">
+            <summary className="w-fit cursor-pointer">备课时参考的个人考点</summary>
+            <ul className="mt-2 grid gap-2">
+              {content.personalReferences.map((h) => (
+                <li key={h.itemId}>
+                  <Link
+                    className="text-primary hover:underline"
+                    href={
+                      '/account/materials/' +
+                      h.materialId +
+                      '?item=' +
+                      h.itemId +
+                      '#item-' +
+                      h.itemId
+                    }
+                  >
+                    {h.focus}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
         {source.kind === 'skill' && content.target ? (
           <details className="group text-meta text-muted-foreground">
             <summary className="text-primary-soft-foreground flex min-h-7 w-fit cursor-pointer list-none items-center gap-1.5">

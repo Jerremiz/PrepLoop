@@ -162,6 +162,20 @@
       "when": 1795284991536,
       "tag": "0022_optional_classroom_practice",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1795338068404,
+      "tag": "0023_personal_materials",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1795338364062,
+      "tag": "0024_project_material_topics",
+      "breakpoints": true
     }
   ]
 }

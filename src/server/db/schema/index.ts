@@ -20,3 +20,4 @@ export { answerClips } from './answer-clips';
 export { lessons, lessonStepAnswers, lessonMessages, practiceAttempts } from './lessons';
 
 export { factSupplements } from './fact-supplements';
+export { personalMaterials, personalMaterialItems } from './personal-materials';

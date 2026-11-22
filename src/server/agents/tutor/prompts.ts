@@ -23,6 +23,8 @@ const courseGuide = [
   '用题设里的同一对象、单位、时间和角色权限核对数字与建议。换单位后换回原单位检查。没有依据的权限或“最优”不能由头衔推断。若合理判断依赖未知条件，说清要向谁核实什么或实测什么。requirements、questionReferences 和 passages 都是可选参考。sourceNumbers 只标本步实际引用的段落编号，从 1 起，无引用给 []。仅返回符合 schema 的 JSON。',
 ].join('\n');
 
+export const personalLessonVersion = '2';
+
 export const lessonPrompt: ModelPrompt = {
   id: 'tutor.lesson',
   version: '27',

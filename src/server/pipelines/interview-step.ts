@@ -1,3 +1,4 @@
+import type { MaterialHint } from '../../lib/personal-materials';
 import { askMainQuestion, decideFollowUp } from '../agents/interviewer';
 import type { InterviewMaterials } from '../agents/interviewer/schema';
 import type { generateStructured } from '../ai';
@@ -21,6 +22,7 @@ export async function runInterviewStep(
   ctx: CallContext,
   signal?: AbortSignal,
   generate?: typeof generateStructured,
+  hints?: MaterialHint[],
 ) {
   signal?.throwIfAborted();
   if (state.status !== 'asking' && state.status !== 'deciding')
@@ -57,6 +59,8 @@ export async function runInterviewStep(
       .slice(0, 3)
       .map(({ questionTemplateId, prompt }) => ({ questionTemplateId, prompt })),
     rules: role.followUpPolicy.rules,
+    ...(hints?.length &&
+      state.status === 'asking' && { personalAngles: hints.map((h) => h.focus) }),
   };
   if (state.status === 'asking') {
     const result = await askMainQuestion(materials, ctx, signal, generate);
