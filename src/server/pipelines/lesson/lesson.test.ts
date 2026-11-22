@@ -5,7 +5,7 @@ import { FakeLLM } from '../../ai/fake';
 import { loadRoleConfig } from '../../content/load-role-config';
 import { loadKnowledgeCards } from '../../content/load-knowledge-cards';
 import { lessonDiagramRenderer } from '../../domain/lesson-diagram';
-import { tutorSchema } from '../../agents/tutor/schema';
+import { draftSchema, tutorSchema } from '../../agents/tutor/schema';
 import { diagramSchema, lessonSchema, practiceSchema } from '../../../lib/lesson';
 import { prepareLesson, runLesson } from './index';
 
@@ -70,6 +70,30 @@ it.each([
     expect(schema.safeParse(draft).success).toBe(true);
   },
 );
+
+it('keeps new openings brief without cutting off later explanations or rejecting saved drafts', () => {
+  const atLimit = '甲'.repeat(95);
+  const long = atLimit + '乙';
+  const opening = {
+    title: '眼前的决定',
+    body: '说明眼前的情况和依据。',
+    narration: atLimit,
+    sourceNumbers: [],
+    diagram: {
+      kind: 'mermaid',
+      code: 'flowchart TD\nA["甲"]\nB["乙"]\nA --> B',
+      caption: '先后顺序',
+    },
+  };
+  const next = { ...opening, narration: long };
+  const draft = { title: '例子', objectives: ['说明理由'], practice: [], steps: [opening, next] };
+  const schema = tutorSchema(0, () => '<svg/>');
+  expect(schema.safeParse(draft).success).toBe(true);
+  const previous = { ...draft, steps: [next, next] };
+  expect(draftSchema.safeParse(previous).success).toBe(true);
+  const checked = schema.safeParse(previous);
+  expect(checked.error?.issues[0]?.path).toEqual(['steps', 0, 'narration']);
+});
 
 it('checks Mermaid syntax, message endpoints and bounded diagrams before rendering', async () => {
   const render = await lessonDiagramRenderer();

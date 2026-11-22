@@ -215,6 +215,7 @@ it('grounds classroom explanations in the visible figure and distinguishes expec
   const visibleCourse = {
     content: {
       title: '教学',
+      target: { exercise: '读屏后确定下一步', criteria: ['说明理由'] },
       objectives: ['读图'],
       skillId: 'open.read',
       sourcePassageIds: [],
@@ -226,14 +227,22 @@ it('grounds classroom explanations in the visible figure and distinguishes expec
   const message = {
     turnId: '05d0ff90-ae05-4058-a7ec-22d039c73e30',
     stepId: 'step-1',
-    question: '这个图是什么意思？',
+    question: '先看图。图上看见什么？之后仍可能改变吗？两句话即可。',
   };
   tutorReply(ctx, visibleCourse, [], message, undefined, stream);
   expect(stream.mock.calls[0]![0].prompt.template).toContain('没有观察或测量相应结果');
   expect(stream.mock.calls[0]![0].messages[0]!.content).toContain('页面示意');
+  expect(stream.mock.calls[0]![0].messages[0]!.content).toContain(step.narration);
+  expect(stream.mock.calls[0]![0].messages[0]!.content).toContain('读屏后确定下一步');
+  expect(JSON.parse(stream.mock.calls[0]![0].messages.at(-1)!.content)).toMatchObject({
+    questions: ['图上看见什么？', '之后仍可能改变吗？'],
+    question: message.question,
+  });
   tutorReply(ctx, visibleCourse, [], { ...message, intent: 'hint' }, undefined, stream);
   const hintInput = stream.mock.calls[1]![0].messages[0]!.content;
   expect(hintInput).toContain(question.prompt);
   expect(hintInput).not.toContain(question.answer);
   expect(hintInput).not.toContain('页面示意');
+  expect(hintInput).not.toContain(step.narration);
+  expect(hintInput).not.toContain('读屏后确定下一步');
 });

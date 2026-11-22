@@ -12,8 +12,20 @@ export const draftSchema = lessonSchema
   });
 export type LessonDraft = z.infer<typeof draftSchema>;
 
+export const openingNarrationMaxLength = 95;
+
 export function tutorSchema(sourceCount: number, renderDiagram: (code: string) => string | null) {
   return draftSchema.superRefine((draft, ctx) => {
+    if (draft.steps[0] && draft.steps[0].narration.length > openingNarrationMaxLength) {
+      ctx.addIssue({
+        code: 'too_big',
+        origin: 'string',
+        maximum: openingNarrationMaxLength,
+        inclusive: true,
+        path: ['steps', 0, 'narration'],
+        message: 'Keep the opening narration focused on the immediate decision.',
+      });
+    }
     if (!draft.steps[0]?.diagram) {
       ctx.addIssue({
         code: 'custom',
