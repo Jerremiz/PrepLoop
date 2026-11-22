@@ -19,6 +19,7 @@ export const generationConfig = {
   'review.generate': reviewParams,
   'review.verify': reviewParams,
   'review.direct_baseline': reviewParams,
+  'lesson.select_sources': { reasoningEffort: 'low', maxTokens: 4096 },
   'lesson.plan': { reasoningEffort: 'high', maxTokens: 8192 },
   'lesson.check_choice': { reasoningEffort: 'high', maxTokens: 8192 },
   'lesson.solve_choice': { reasoningEffort: 'high', maxTokens: 8192 },

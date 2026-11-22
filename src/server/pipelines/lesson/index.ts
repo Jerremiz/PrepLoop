@@ -16,6 +16,11 @@ import type { generateStructured } from '../../ai';
 import type { CallContext } from '../../ai/call-record';
 import type { KnowledgeCard } from '../../content/knowledge-card';
 import type { RoleConfig } from '../../content/role-config';
+import { selectLessonSources, selectedPassagesSchema } from '../../agents/tutor/select-sources';
+import {
+  publicLessonSourcesSchema,
+  type PublicLessonSources,
+} from '../../retrieval/retrieval-snapshot';
 import { searchKnowledgeCards, tokenize } from '../../retrieval/search-knowledge-cards';
 
 export function prepareLesson(
@@ -110,7 +115,12 @@ const callSchema = z.object({
 
 const planned = z.object({ output: judgmentPlanSchema, call: callSchema });
 const selectedHints = z.array(materialHintSchema).max(2).optional();
-export const planCheckpointSchema = z.object({ plan: planned, selectedHints });
+const selectionSchema = z.object({ passages: selectedPassagesSchema, call: callSchema.nullable() });
+export const planCheckpointSchema = z.object({
+  plan: planned,
+  selectedHints,
+  sourceSelection: selectionSchema.optional(),
+});
 const reviewedQuestion = z.object({ output: transferSchema, call: callSchema });
 const authored = z.object({ output: draftSchema, call: callSchema });
 
@@ -123,6 +133,7 @@ export class LessonQualityError extends Error {}
 export const lessonProgressSchema = z.object({
   plan: planned.optional(),
   selectedHints,
+  sourceSelection: selectionSchema.optional(),
   transfer: reviewedQuestion.optional(),
   choiceCheck: z.object({ output: choiceCheckSchema, call: callSchema }).optional(),
   solution: z.object({ output: choiceSolutionSchema, call: callSchema }).optional(),
@@ -145,6 +156,7 @@ export async function runLesson(
     progress: LessonProgress | z.infer<typeof planCheckpointSchema>,
   ) => Promise<void>,
   candidates: MaterialHint[] = [],
+  publicCandidates?: PublicLessonSources,
 ) {
   const previous = progress && 'initial' in progress ? progress : undefined;
   let plan = progress?.plan;
@@ -154,6 +166,38 @@ export async function runLesson(
     plan = { output, call: callSchema.parse(call) };
     await checkpoint?.('generating', { plan });
   }
+  let sourceSelection = progress?.sourceSelection;
+  if (publicCandidates && plan && !sourceSelection) {
+    const selected = await selectLessonSources(
+      {
+        exercise: input.materials.exercise ?? input.materials.skill,
+        criteria: input.materials.criteria,
+        judgment: plan.output.judgment,
+      },
+      publicCandidates.hits,
+      ctx,
+      signal,
+      generate,
+    );
+    sourceSelection = {
+      passages: selected.passages,
+      call: selected.call && callSchema.parse(selected.call),
+    };
+    await checkpoint?.('generating', { plan, sourceSelection });
+  }
+  const retrieval =
+    publicCandidates && sourceSelection
+      ? publicLessonSourcesSchema.parse({
+          ...publicCandidates,
+          hits: sourceSelection.passages.map((n) => publicCandidates.hits[n - 1]),
+        })
+      : input.retrieval;
+  const teaching = publicCandidates
+    ? {
+        ...input.materials,
+        passages: retrieval.hits.map((h, i) => ({ number: i + 1, title: h.title, text: h.text })),
+      }
+    : input.materials;
   let hints = progress?.selectedHints;
   if (plan && candidates.length && !hints && !previous) {
     hints = await matchMaterialHints(
@@ -165,16 +209,25 @@ export async function runLesson(
       signal,
       generate,
     );
-    await checkpoint?.('generating', { plan, selectedHints: hints });
+    await checkpoint?.('generating', {
+      plan,
+      selectedHints: hints,
+      ...(sourceSelection && { sourceSelection }),
+    });
   }
   const authorMaterials = hints?.length
-    ? { ...input.materials, personalAngles: hints.map((h) => h.focus) }
-    : input.materials;
+    ? { ...teaching, personalAngles: hints.map((h) => h.focus) }
+    : teaching;
   const save = (
     step: 'auditing' | 'revising' | 'publishing' | 'review_failed' | 'checking_practice',
     state: LessonProgress,
   ) =>
-    checkpoint?.(step, { ...state, ...(plan && { plan }), ...(hints && { selectedHints: hints }) });
+    checkpoint?.(step, {
+      ...state,
+      ...(plan && { plan }),
+      ...(hints && { selectedHints: hints }),
+      ...(sourceSelection && { sourceSelection }),
+    });
   let initial = previous?.initial;
   if (!initial) {
     const { output, ...call } = await generateLesson(
@@ -191,7 +244,7 @@ export async function runLesson(
   let audit = previous?.audit;
   if (!audit) {
     const { output, ...call } = await auditLesson(
-      input.materials,
+      teaching,
       initial.output,
       ctx,
       signal,
@@ -232,7 +285,7 @@ export async function runLesson(
     final = pass.draft;
     if (!pass.audit) {
       const { output, ...call } = await auditLesson(
-        input.materials,
+        teaching,
         final.output,
         ctx,
         signal,
@@ -330,9 +383,7 @@ export async function runLesson(
     ...(keepPractice && check && { check }),
     ...step,
     id: 'step-' + (i + 1),
-    sourcePassageIds: [
-      ...new Set(sourceNumbers.map((n) => input.retrieval.hits[n - 1]!.passageId)),
-    ],
+    sourcePassageIds: [...new Set(sourceNumbers.map((n) => retrieval.hits[n - 1]!.passageId))],
   }));
   const previousTopic = input.materials.sequence?.previous;
   const content = lessonSchema.parse({
@@ -353,6 +404,8 @@ export async function runLesson(
   });
   return {
     content,
+    retrieval,
+    sourceSelection,
     call,
     initial,
     audit,

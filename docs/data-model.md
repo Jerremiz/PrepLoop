@@ -14,6 +14,7 @@
 - 版本化记录（简历/JD 版本、转写版本、复盘报告、finding）**只追加，不原地修改**。
 - 结构化但不需要单独查询的内容（模型原始输出、检索快照、课程 JSON）用 `jsonb`，写入前必须经过 zod 校验。
 - 复盘用的单次检索快照由 [retrievalSnapshotSchema](../src/server/retrieval/retrieval-snapshot.ts) 校验。每个命中保留 `cardId`、`cardVersion`、`passageId`、原文、分数和来源，随所用问答一起归档。快照按复盘与问答保存在 `review_items`。
+- 路线短课的 `lessons.retrieval` 接受原单岗位快照和 `lesson-bm25-v2`。后者的 `roleId` 是项目岗位，`sourceRoleIds` 记录实际检索的公开资料库，`hits` 是教师可用的段落。候选原文随第 5 版课程任务入队，选材序号和调用记录随检查点保存。课程步骤的引文均在当次保存的段落内定位。
 - 迁移：只用 drizzle-kit 生成；已合并到 main 的迁移文件不得修改；删除列或数据的迁移需在 PR 中说明并经组员确认。
 
 ## 2 实体

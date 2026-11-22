@@ -4,9 +4,9 @@ import type { Lesson, PracticeItem } from '../../../lib/lesson';
 import type { ClassroomMessage, ChatQuestion } from '../../../lib/classroom';
 import { generateStructured, streamChat } from '../../ai';
 import type { CallContext } from '../../ai/call-record';
-import type { RetrievalSnapshot } from '../../retrieval/retrieval-snapshot';
+import type { LessonRetrievalSnapshot } from '../../retrieval/retrieval-snapshot';
 
-type Course = { content: Lesson; retrieval: RetrievalSnapshot };
+type Course = { content: Lesson; retrieval: LessonRetrievalSnapshot };
 export function courseSources({ content, retrieval }: Course) {
   return retrieval.hits
     .map((hit, i) => ({ ...hit, number: i + 1 }))

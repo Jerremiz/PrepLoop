@@ -16,6 +16,13 @@ import {
   judgmentPrompt,
   transferPrompt,
 } from '../agents/tutor/judgment';
+import { sourceSelectionPrompt } from '../agents/tutor/select-sources';
+import { findPublicLessonSources } from '../retrieval/search-knowledge-cards';
+import {
+  publicLessonSourcesSchema,
+  lessonRetrievalSnapshotSchema,
+  type PublicLessonSources,
+} from '../retrieval/retrieval-snapshot';
 import { loadKnowledgeCards } from '../content/load-knowledge-cards';
 import {
   projectCurriculum,
@@ -44,12 +51,13 @@ const payload = z.strictObject({
   sourceHash: z.string().length(64).optional(),
 });
 
+const sequencedPayload = payload.extend({
+  previousLessonId: z.uuid().nullable(),
+  materialCandidates: z.array(materialHintSchema).max(12).optional(),
+});
 export const lessonJobPayload = z.union([
-  payload.extend({
-    version: z.literal(4),
-    previousLessonId: z.uuid().nullable(),
-    materialCandidates: z.array(materialHintSchema).max(12).optional(),
-  }),
+  sequencedPayload.extend({ version: z.literal(5), publicCandidates: publicLessonSourcesSchema }),
+  sequencedPayload.extend({ version: z.literal(4) }),
   payload.extend({ version: z.union([z.literal(2), z.literal(3)]).optional() }),
 ]);
 
@@ -156,9 +164,10 @@ export async function resolveLesson(
   ctx: ServiceContext,
   projectId: string,
   source: LessonSource,
-  inputVersion: 1 | 2 | 3 | 4 = 4,
+  inputVersion: 1 | 2 | 3 | 4 | 5 = 5,
   previousLessonId?: string | null,
   pinnedMaterials: MaterialHint[] | 'lookup' = 'lookup',
+  pinnedSources?: PublicLessonSources,
 ) {
   const project = await readProject(ctx, projectId);
   if (!project) throw new AppError('not_found');
@@ -170,7 +179,7 @@ export async function resolveLesson(
   const curriculum =
     snapshot && projectCurriculum(snapshot.plan, snapshot.bank, project.id, project.materialTopics);
   const role = curriculum?.role ?? (await roleForProject(project, project.materialTopics));
-  const cards = await loadKnowledgeCards(role);
+  const cards = pinnedSources ? [] : await loadKnowledgeCards(role);
   const groups = curriculum?.areas ?? [personalTopicArea(role.roleId, project.materialTopics)];
   // Adding an elective must not change the neighbors of an already requested core lesson.
   const personal = source.kind === 'skill' && source.skillId.startsWith(role.roleId + '.personal.');
@@ -181,7 +190,7 @@ export async function resolveLesson(
     source.kind === 'skill' ? topics.findIndex((t) => t.skillId === origin.skillId) : -1;
   const topic = topics[index];
   const sequence =
-    topic && !personal && inputVersion === 4
+    topic && !personal && inputVersion >= 4
       ? await lessonSequence(ctx, projectId, topics, index, previousLessonId)
       : undefined;
   let goal = inputVersion >= 3 ? project.intakeGoal?.trim() : undefined;
@@ -198,8 +207,18 @@ export async function resolveLesson(
         ...(personal && { selectedTopic: project.materialTopics[index] }),
       }
     : undefined;
-  const input = prepareLesson(role, cards, origin.skillId, origin.feedback, route);
+  let input = prepareLesson(role, cards, origin.skillId, origin.feedback, route);
   if (!input) throw new AppError('not_found');
+  let publicCandidates = pinnedSources;
+  if (inputVersion === 5 && route && !pinnedSources) {
+    publicCandidates = await findPublicLessonSources(
+      role.roleId,
+      input.retrieval.query,
+      input.retrieval.skillIds.length ? input.retrieval.hits : [],
+    );
+    // The tutor establishes the judgment before seeing any candidate passages.
+    if (publicCandidates) input = prepareLesson(role, [], origin.skillId, origin.feedback, route)!;
+  }
   const original =
     inputVersion === 1 && route
       ? prepareLesson(role, cards, origin.skillId, origin.feedback)
@@ -224,6 +243,13 @@ export async function resolveLesson(
   // V1 jobs predate route targets. Recompute their enqueue-time signature to authenticate the original inputs.
   const basis = digest([
     ...identifiers,
+    ...(publicCandidates
+      ? [
+          publicCandidates,
+          sourceSelectionPrompt.version,
+          generationParams('lesson.select_sources', 'json_object'),
+        ]
+      : []),
     ...(input.materials.personalGoal ? [personalLessonVersion] : []),
     ...(inputVersion === 1
       ? ['5']
@@ -233,7 +259,7 @@ export async function resolveLesson(
             : [
                 judgmentPrompt.version,
                 generationParams('lesson.plan', 'json_object'),
-                ...(inputVersion === 4
+                ...(inputVersion >= 4
                   ? [
                       choiceSolutionPrompt.version,
                       generationParams('lesson.solve_choice', 'json_object'),
@@ -257,12 +283,19 @@ export async function resolveLesson(
     ...privateInputs,
   ]);
   // An already authored draft can finish under a newer audit budget without silently switching its sources.
-  const sourceHash = digest([...identifiers, input.materials, input.retrieval, ...privateInputs]);
+  const sourceHash = digest([
+    ...identifiers,
+    input.materials,
+    input.retrieval,
+    ...privateInputs,
+    ...(publicCandidates ? [publicCandidates] : []),
+  ]);
   return {
     input,
     basis,
     sourceHash,
     candidates,
+    publicCandidates,
     previousLessonId: sequence?.previous?.lesson?.id ?? null,
     taskId: origin.taskId,
     roleVersion: role.version,
@@ -271,7 +304,7 @@ export async function resolveLesson(
 
 export async function requestLesson(ctx: ServiceContext, projectId: string, source: LessonSource) {
   source = lessonSourceSchema.parse(source);
-  const { basis, sourceHash, previousLessonId, candidates } = await resolveLesson(
+  const { basis, sourceHash, previousLessonId, candidates, publicCandidates } = await resolveLesson(
     ctx,
     projectId,
     source,
@@ -283,7 +316,7 @@ export async function requestLesson(ctx: ServiceContext, projectId: string, sour
       projectId,
       source,
       basis,
-      version: 4,
+      ...(publicCandidates ? { version: 5, publicCandidates } : { version: 4 }),
       sourceHash,
       previousLessonId,
       ...(candidates.length && { materialCandidates: candidates }),
@@ -302,7 +335,13 @@ export async function readLesson(ctx: ServiceContext, projectId: string, id: str
     .where(
       and(eq(lessons.ownerId, ctx.ownerId), eq(lessons.projectId, projectId), eq(lessons.id, id)),
     );
-  return row ? { ...row, content: lessonSchema.parse(row.content) } : null;
+  return row
+    ? {
+        ...row,
+        content: lessonSchema.parse(row.content),
+        retrieval: lessonRetrievalSnapshotSchema.parse(row.retrieval),
+      }
+    : null;
 }
 
 export function remediationLessonIds(ctx: ServiceContext, projectId: string) {

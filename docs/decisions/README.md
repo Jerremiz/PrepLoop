@@ -41,3 +41,4 @@
 | [0019](0019-lesson-independent-judgment.md) | 先确定本课要学员做的判断，再决定是否出题 | 已接受 |
 | [0020](0020-interactive-lesson-visuals.md) | 学员可以改变条件的课程图示 | 已接受实施，效果待评审 |
 | [0021](0021-personal-interview-materials.md) | 私人面经整理与按学习目标选用 | 已接受 |
+| [0022](0022-lesson-source-selection.md) | 按本课判断从公开岗位库选教学资料 | 已接受 |

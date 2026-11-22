@@ -27,8 +27,9 @@ export function createLessonHandler(generate?: typeof generateStructured): JobHa
         projectId,
         source,
         parsed.data.version ?? 1,
-        parsed.data.version === 4 ? parsed.data.previousLessonId : undefined,
-        parsed.data.version === 4 ? (parsed.data.materialCandidates ?? []) : [],
+        'previousLessonId' in parsed.data ? parsed.data.previousLessonId : undefined,
+        'materialCandidates' in parsed.data ? (parsed.data.materialCandidates ?? []) : [],
+        parsed.data.version === 5 ? parsed.data.publicCandidates : undefined,
       );
       const inputsMatch = parsed.data.sourceHash
         ? resolved.sourceHash === parsed.data.sourceHash
@@ -42,6 +43,8 @@ export function createLessonHandler(generate?: typeof generateStructured): JobHa
       if (!resumed) await checkpoint({ step: 'generating', state: {} });
       const {
         content,
+        retrieval,
+        sourceSelection,
         call,
         initial,
         audit,
@@ -62,6 +65,7 @@ export function createLessonHandler(generate?: typeof generateStructured): JobHa
           stage = step;
         },
         resolved.candidates,
+        resolved.publicCandidates,
       );
       const published = {
         ...saved,
@@ -71,6 +75,7 @@ export function createLessonHandler(generate?: typeof generateStructured): JobHa
           audit,
           finalAudit,
           revisions,
+          ...(sourceSelection && { sourceSelection }),
           ...(plan && { plan }),
           ...(transfer && { transfer }),
           ...(solution && { solution }),
@@ -88,7 +93,7 @@ export function createLessonHandler(generate?: typeof generateStructured): JobHa
           learningTaskId: resolved.taskId,
           roleConfigVersion: resolved.roleVersion,
           content,
-          retrieval: resolved.input.retrieval,
+          retrieval,
           promptRef: call.promptRef,
           model: call.responseModel ?? call.requestedModel,
           idempotencyKey: basis,
