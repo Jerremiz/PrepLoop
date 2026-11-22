@@ -82,6 +82,7 @@ it('requires separate statistical and progression findings anchored to the actua
     },
   };
   const base = {
+    delivery: { condition: null, spoken: null },
     timeCheck: null,
     checks: [{ criterion: 1, task: 'step-1', evidence: '有明确数字。' }],
     edits: [{ quote: current.steps[0]!.narration, instruction: '分别说明两组观测。' }],
@@ -154,6 +155,7 @@ it('anchors a temporal conclusion to visible teaching and requires an actionable
   const audit = {
     checks: [{ criterion: 1, task: 'step-1', evidence: '观察名单。' }],
     edits: [],
+    delivery: { condition: null, spoken: null },
     timeCheck: check,
   };
   const run = (value: unknown, focus: string | null) =>

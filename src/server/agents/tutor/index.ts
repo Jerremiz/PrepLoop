@@ -2,6 +2,7 @@ import type { LessonDiagram } from '../../../lib/lesson';
 import { generateStructured } from '../../ai';
 import type { CallContext } from '../../ai/call-record';
 import type { JudgmentPlan } from './judgment';
+import { deliveryReviewIssues } from './delivery-review';
 import { lessonDiagramRenderer } from '../../domain/lesson-diagram';
 import {
   lessonAuditPrompt,
@@ -10,8 +11,7 @@ import {
   lessonTimingAuditPrompt,
 } from './prompts';
 import {
-  lessonAuditSchema,
-  timeCheckSchema,
+  currentLessonAuditSchema,
   tutorSchema,
   type LessonDraft,
   type LessonAudit,
@@ -210,7 +210,10 @@ export function auditLesson(
     });
   }
   const narration = 'step-1.narration';
+  const taskFields = new Map(materials.criteria.map((value, i) => ['criterion-' + (i + 1), value]));
+  if (materials.exercise) taskFields.set('exercise', materials.exercise);
   const sample = {
+    delivery: { condition: null, spoken: null },
     timeCheck: timeFocus
       ? {
           verdict: 'supported' as const,
@@ -232,7 +235,15 @@ export function auditLesson(
   return generate({
     purpose: 'lesson.audit',
     prompt: timingClaim ? lessonTimingAuditPrompt : lessonAuditPrompt,
-    schema: lessonAuditSchema.extend({ timeCheck: timeCheckSchema }).superRefine((audit, ctx) => {
+    schema: currentLessonAuditSchema.superRefine((audit, ctx) => {
+      for (const message of deliveryReviewIssues(
+        audit.delivery,
+        draftFields,
+        taskFields,
+        audit.edits,
+      )) {
+        ctx.addIssue({ code: 'custom', path: ['delivery'], message });
+      }
       const timing = audit.timeCheck;
       if (!timing && timeFocus) {
         ctx.addIssue({

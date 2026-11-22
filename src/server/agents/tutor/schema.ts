@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { deliveryReviewSchema } from './delivery-review';
 import { lessonSchema, stepSchema } from '../../../lib/lesson';
 
 export const draftSchema = lessonSchema
@@ -54,7 +55,7 @@ const timePath = z.strictObject({
   coverage: z.enum(['explained', 'missing', 'irrelevant']),
   line: z.string().trim().min(1).max(80).nullable(),
 });
-export const timeCheckSchema = z
+const timeCheckSchema = z
   .strictObject({
     verdict: z.enum(['supported', 'revise']),
     observation: timeReading,
@@ -68,6 +69,7 @@ export const timeCheckSchema = z
 export const lessonAuditSchema = z.strictObject({
   checks: z.array(auditCheck),
   timeCheck: timeCheckSchema.optional(),
+  delivery: deliveryReviewSchema.optional(),
   reviews: z
     .array(
       z.strictObject({
@@ -87,5 +89,9 @@ export const lessonAuditSchema = z.strictObject({
       }),
     )
     .max(3),
+});
+export const currentLessonAuditSchema = lessonAuditSchema.extend({
+  timeCheck: timeCheckSchema,
+  delivery: deliveryReviewSchema,
 });
 export type LessonAudit = z.infer<typeof lessonAuditSchema>;

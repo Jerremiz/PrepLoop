@@ -16,6 +16,9 @@ const lessonRules = new Set([
   'Identify a displayed sentence for each explained path; mark absent relevant paths missing and revise them.',
   'Identify actual teaching fields, use narration for the planned later outcome, and quote one of them in a required edit.',
   'Quote a contiguous passage of the draft.',
+  'Cite distinct, literal passages for the original rule and its learner-visible restatement.',
+  'Different outcomes for the same case require an edit quoting the conflicting restatement.',
+  'Use a literal spoken term and an explanation heard by its first step, or quote that first use in an edit.',
 ]);
 
 function reason(issue: z.core.$ZodIssue): string {
