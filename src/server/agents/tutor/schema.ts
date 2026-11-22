@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { deliveryReviewSchema } from './delivery-review';
+import { readingCheckSchema } from './reading-checks';
 import { lessonSchema, stepSchema } from '../../../lib/lesson';
+import type { JudgmentPlan } from './judgment';
 
 export const draftSchema = lessonSchema
   .pick({ title: true, objectives: true, practice: true })
@@ -14,8 +16,19 @@ export type LessonDraft = z.infer<typeof draftSchema>;
 
 export const openingNarrationMaxLength = 95;
 
-export function tutorSchema(sourceCount: number, renderDiagram: (code: string) => string | null) {
+export function tutorSchema(
+  sourceCount: number,
+  renderDiagram: (code: string) => string | null,
+  experiment?: JudgmentPlan['visualExperiment'],
+) {
   return draftSchema.superRefine((draft, ctx) => {
+    if (experiment && !draft.steps.some((s) => s.diagram?.kind === experiment)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['steps'],
+        message: 'Include the interactive visual selected in the lesson plan.',
+      });
+    }
     if (draft.steps[0] && draft.steps[0].narration.length > openingNarrationMaxLength) {
       ctx.addIssue({
         code: 'too_big',
@@ -78,8 +91,13 @@ const timeCheckSchema = z
   })
   .nullable();
 
+const auditEdit = z.strictObject({
+  quote: z.string().trim().min(1).max(220),
+  instruction: z.string().trim().min(1).max(320),
+});
 export const lessonAuditSchema = z.strictObject({
   checks: z.array(auditCheck),
+  reading: readingCheckSchema.optional(),
   timeCheck: timeCheckSchema.optional(),
   delivery: deliveryReviewSchema.optional(),
   reviews: z
@@ -93,17 +111,12 @@ export const lessonAuditSchema = z.strictObject({
     )
     .max(3)
     .optional(),
-  edits: z
-    .array(
-      z.strictObject({
-        quote: z.string().trim().min(1).max(220),
-        instruction: z.string().trim().min(1).max(320),
-      }),
-    )
-    .max(3),
+  edits: z.array(auditEdit).max(5),
 });
 export const currentLessonAuditSchema = lessonAuditSchema.extend({
   timeCheck: timeCheckSchema,
   delivery: deliveryReviewSchema,
+  reading: readingCheckSchema,
+  edits: z.array(auditEdit).max(3),
 });
 export type LessonAudit = z.infer<typeof lessonAuditSchema>;

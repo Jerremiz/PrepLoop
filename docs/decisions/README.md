@@ -39,3 +39,4 @@
 | [0017](0017-goal-first-learning.md) | 面试前先确定练习，再匹配资料和审课 | 已接受，教学顺序见 0018 |
 | [0018](0018-reading-first-classroom.md) | 课堂默认讲解，练习可选，答偏先给线索 | 已接受 |
 | [0019](0019-lesson-independent-judgment.md) | 先确定本课要学员做的判断，再决定是否出题 | 已接受 |
+| [0020](0020-interactive-lesson-visuals.md) | 学员可以改变条件的课程图示 | 已接受实施，效果待评审 |

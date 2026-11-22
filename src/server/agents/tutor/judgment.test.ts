@@ -16,6 +16,7 @@ const materials: LessonMaterials = {
 };
 const observation = {
   studyMode: 'observe',
+  visualExperiment: null,
   timeFocus: null,
   learnerQuote: '只想听讲解',
   judgment: '哪些证据仍然缺少？',
@@ -64,7 +65,10 @@ it('requires separate statistical and progression findings anchored to the actua
         explanation: '需要依据。',
       },
     ],
-    steps: ['两组 P95 之差等于每次等待。', '需要查同一笔记录。'].map((narration) => ({
+    steps: [
+      '把耗时从小到大排到百分之九十五的位置，读出的值叫 P95。两组 P95 之差等于每次等待。',
+      '需要查同一笔记录。',
+    ].map((narration) => ({
       title: '对照',
       body: '先看分位数。',
       narration,
@@ -83,6 +87,10 @@ it('requires separate statistical and progression findings anchored to the actua
   };
   const base = {
     delivery: { condition: null, spoken: null },
+    reading: {
+      opening: [{ term: 'P95', role: 'term', gloss: '把耗时从小到大排到百分之九十五的位置' }],
+      comparison: null,
+    },
     timeCheck: null,
     checks: [{ criterion: 1, task: 'step-1', evidence: '有明确数字。' }],
     edits: [{ quote: current.steps[0]!.narration, instruction: '分别说明两组观测。' }],
@@ -156,6 +164,7 @@ it('anchors a temporal conclusion to visible teaching and requires an actionable
     checks: [{ criterion: 1, task: 'step-1', evidence: '观察名单。' }],
     edits: [],
     delivery: { condition: null, spoken: null },
+    reading: { opening: [], comparison: null },
     timeCheck: check,
   };
   const run = (value: unknown, focus: string | null) =>

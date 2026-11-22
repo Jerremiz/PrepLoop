@@ -1,8 +1,15 @@
 import type { LessonDiagram } from '../../../lib/lesson';
+import { capacityMaximum, capacityTrace, eventTrace } from '../../../lib/interactive-lesson';
 import { generateStructured } from '../../ai';
 import type { CallContext } from '../../ai/call-record';
 import type { JudgmentPlan } from './judgment';
 import { deliveryReviewIssues } from './delivery-review';
+import {
+  openingIdentifiers,
+  readingEdits,
+  readingIssues,
+  type ReadingCheck,
+} from './reading-checks';
 import { lessonDiagramRenderer } from '../../domain/lesson-diagram';
 import {
   lessonAuditPrompt,
@@ -47,7 +54,32 @@ export interface LessonMaterials {
 }
 
 // Production examples describe the shape without seeding a scenario, vocabulary, or decision.
-function example(): LessonDraft {
+function example(experiment?: JudgmentPlan['visualExperiment']): LessonDraft {
+  let opening: LessonDiagram = {
+    kind: 'mermaid',
+    code: 'flowchart TD\nA["题中条件"]\nB["与之有关的结果"]\nA --> B',
+    caption: '本题中图上两个具体对象的关系。',
+  };
+  if (experiment === 'capacity')
+    opening = {
+      kind: 'capacity',
+      period: '时段',
+      unit: '件',
+      arrivals: [2, 1],
+      capacity: 1,
+      queueLimit: 1,
+      caption: '调整每个时段能处理的数量。',
+    };
+  if (experiment === 'event_order')
+    opening = {
+      kind: 'event_order',
+      slots: [{ id: 'item', label: '示意对象', initial: '起始值' }],
+      events: [
+        { op: 'set', target: 'item', label: '写入第一种值', value: '甲' },
+        { op: 'set', target: 'item', label: '写入第二种值', value: '乙' },
+      ],
+      caption: '交换两步，比较留下的值。',
+    };
   return {
     title: '本次要解决的工作问题',
     objectives: ['学完后能独立完成的事。'],
@@ -57,11 +89,7 @@ function example(): LessonDraft {
         body: '用题设中的事实讲清一个容易误判的地方。',
         narration: '说一句与本题有关、听完能照做的话。',
         sourceNumbers: [],
-        diagram: {
-          kind: 'mermaid',
-          code: 'flowchart TD\nA["题中条件"]\nB["与之有关的结果"]\nA --> B',
-          caption: '本题中图上两个具体对象的关系。',
-        },
+        diagram: opening,
       },
       {
         title: '后续要处理的问题',
@@ -120,20 +148,26 @@ export async function generateLesson(
   revision?: { draft: LessonDraft; edits: LessonAudit['edits'] },
   decisionPlan?: JudgmentPlan,
 ) {
-  const sample = example();
+  const sample = example(decisionPlan?.visualExperiment);
   return generate({
     purpose: revision ? 'lesson.revise' : 'lesson.generate',
     prompt: revision ? lessonRevisionPrompt : lessonPrompt,
-    schema: tutorSchema(materials.passages.length, await lessonDiagramRenderer()),
+    schema: tutorSchema(
+      materials.passages.length,
+      await lessonDiagramRenderer(),
+      decisionPlan?.visualExperiment,
+    ),
     example: sample,
-    offlineOutput: () => revision?.draft ?? offlineLesson(materials, decisionPlan),
+    offlineOutput: () =>
+      revision?.draft ??
+      (decisionPlan?.visualExperiment ? sample : offlineLesson(materials, decisionPlan)),
     messages: [{ role: 'user', content: JSON.stringify({ materials, decisionPlan, ...revision }) }],
     ctx,
     signal,
   });
 }
 
-export function auditLesson(
+export async function auditLesson(
   materials: LessonMaterials,
   draft: LessonDraft,
   ctx: CallContext,
@@ -210,10 +244,50 @@ export function auditLesson(
     });
   }
   const narration = 'step-1.narration';
+  const identifiers = openingIdentifiers(draftFields.get(narration) ?? '');
+  const interactiveReadings = draft.steps.flatMap((step, i): object[] => {
+    const diagram = step.diagram;
+    const field = 'step-' + (i + 1) + '.diagram';
+    if (diagram?.kind === 'event_order')
+      return [
+        {
+          field,
+          slots: diagram.slots.map((s) => s.label),
+          original: eventTrace(diagram, false),
+          swapped: eventTrace(diagram, true),
+        },
+      ];
+    if (diagram?.kind !== 'capacity') return [];
+    const capacities = [
+      ...new Set([
+        diagram.capacity,
+        diagram.referenceCapacity ?? diagram.capacity,
+        0,
+        capacityMaximum(diagram),
+      ]),
+    ];
+    return [
+      {
+        field,
+        trials: capacities.map((capacity) => ({
+          capacity,
+          periods: capacityTrace(diagram, capacity),
+        })),
+      },
+    ];
+  });
+  const reading: ReadingCheck = {
+    opening: identifiers.map((_, i) => ({ term: '#' + (i + 1), role: 'label', gloss: null })),
+    comparison: null,
+  };
   const taskFields = new Map(materials.criteria.map((value, i) => ['criterion-' + (i + 1), value]));
   if (materials.exercise) taskFields.set('exercise', materials.exercise);
   const sample = {
     delivery: { condition: null, spoken: null },
+    reading: {
+      ...reading,
+      opening: reading.opening.map((row) => ({ ...row, role: 'term' as const })),
+    },
     timeCheck: timeFocus
       ? {
           verdict: 'supported' as const,
@@ -232,10 +306,13 @@ export function auditLesson(
     })),
     edits: [],
   };
-  return generate({
+  const result = await generate({
     purpose: 'lesson.audit',
     prompt: timingClaim ? lessonTimingAuditPrompt : lessonAuditPrompt,
     schema: currentLessonAuditSchema.superRefine((audit, ctx) => {
+      for (const message of readingIssues(audit.reading, draftFields)) {
+        ctx.addIssue({ code: 'custom', path: ['reading'], message });
+      }
       for (const message of deliveryReviewIssues(
         audit.delivery,
         draftFields,
@@ -329,7 +406,7 @@ export function auditLesson(
       }
     }),
     example: sample,
-    offlineOutput: () => sample,
+    offlineOutput: () => ({ ...sample, reading }),
     messages: [
       {
         role: 'user',
@@ -350,6 +427,8 @@ export function auditLesson(
           priorEdits,
           timeFocus,
           evidenceLines,
+          openingIdentifiers: identifiers,
+          interactiveReadings,
           reviewKinds,
           fieldNames: [...draftFields.keys()],
         }),
@@ -358,4 +437,15 @@ export function auditLesson(
     ctx,
     signal,
   });
+  const edits = [...result.output.edits];
+  for (const required of readingEdits(result.output.reading, draftFields)) {
+    const index = edits.findIndex((edit) => edit.quote === required.quote);
+    if (index < 0) edits.push(required);
+    else
+      edits[index] = {
+        quote: required.quote,
+        instruction: (required.instruction + ' ' + edits[index]!.instruction).slice(0, 320),
+      };
+  }
+  return { ...result, output: { ...result.output, edits } };
 }

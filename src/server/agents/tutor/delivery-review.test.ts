@@ -106,7 +106,10 @@ it('reads audits saved before delivery reviews while requiring a decision on bot
   expect(lessonAuditSchema.safeParse(old).success).toBe(true);
   expect(currentLessonAuditSchema.safeParse(old).success).toBe(false);
   expect(
-    currentLessonAuditSchema.safeParse({ ...old, delivery: { condition: null, spoken: null } })
-      .success,
+    currentLessonAuditSchema.safeParse({
+      ...old,
+      delivery: { condition: null, spoken: null },
+      reading: { opening: [], comparison: null },
+    }).success,
   ).toBe(true);
 });

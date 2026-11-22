@@ -1,5 +1,7 @@
 import Image from 'next/image';
 import { LessonChart } from '@/components/lessons/lesson-chart';
+import { LessonCapacity } from '@/components/lessons/lesson-capacity';
+import { LessonEventOrder } from '@/components/lessons/lesson-event-order';
 import { LessonDiagramFigure } from '@/components/lessons/lesson-diagram-figure';
 import { LessonLayoutComparison } from '@/components/lessons/lesson-layout-comparison';
 import type { LessonDiagram } from '@/lib/lesson';
@@ -25,12 +27,18 @@ export async function LessonVisual({ diagram }: { diagram: LessonDiagram }) {
     );
   }
   return (
-    <LessonDiagramFigure width={800} caption={diagram.caption}>
-      {diagram.kind === 'chart' ? (
-        <LessonChart diagram={diagram} />
-      ) : (
-        <LessonLayoutComparison diagram={diagram} />
-      )}
+    <LessonDiagramFigure
+      width={800}
+      caption={
+        diagram.kind === 'capacity'
+          ? '初始演示（每期处理上限 ' + diagram.capacity + '）　' + diagram.caption
+          : diagram.caption
+      }
+    >
+      {diagram.kind === 'capacity' && <LessonCapacity diagram={diagram} />}
+      {diagram.kind === 'event_order' && <LessonEventOrder diagram={diagram} />}
+      {diagram.kind === 'chart' && <LessonChart diagram={diagram} />}
+      {diagram.kind === 'layout_comparison' && <LessonLayoutComparison diagram={diagram} />}
     </LessonDiagramFigure>
   );
 }

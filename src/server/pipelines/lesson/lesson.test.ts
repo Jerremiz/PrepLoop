@@ -89,6 +89,7 @@ it('keeps new openings brief without cutting off later explanations or rejecting
   const draft = { title: '例子', objectives: ['说明理由'], practice: [], steps: [opening, next] };
   const schema = tutorSchema(0, () => '<svg/>');
   expect(schema.safeParse(draft).success).toBe(true);
+  expect(tutorSchema(0, () => '<svg/>', 'capacity').safeParse(draft).success).toBe(false);
   const previous = { ...draft, steps: [next, next] };
   expect(draftSchema.safeParse(previous).success).toBe(true);
   const checked = schema.safeParse(previous);

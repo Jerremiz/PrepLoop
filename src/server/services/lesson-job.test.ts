@@ -270,6 +270,7 @@ databaseTest(
     const { input } = await resolveLesson(ctx, projectId, source);
     const rejecting = {
       delivery: { condition: null, spoken: null },
+      reading: { opening: [], comparison: null },
       timeCheck: null,
       checks: input.materials.criteria.map((_, i) => ({
         criterion: i + 1,

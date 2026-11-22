@@ -63,6 +63,23 @@ it('plots every series on the same line axes using distinct dashes and visible p
   expect(html).toContain('报表记录（分钟）');
 });
 
+it('keeps an eight-period line and its starting point together on a narrow screen', () => {
+  const categories = Array.from({ length: 9 }, (_, index) => String(index));
+  const html = renderToStaticMarkup(
+    <LessonChart
+      diagram={{
+        ...diagram,
+        chartType: 'line',
+        categories,
+        series: [{ name: '每期等待', values: categories.map(Number) }],
+      }}
+    />,
+  );
+  const pixels = Number(html.match(/min-width:(\d+)px/)?.[1]);
+  expect(pixels).toBeGreaterThan(0);
+  expect(pixels).toBeLessThanOrEqual(284);
+});
+
 it('shows all-zero series without artificial nonzero bars and keeps long category labels readable', () => {
   const long = '第一次进仓验货后还需人工复查的订单';
   const html = renderToStaticMarkup(

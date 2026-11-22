@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { capacityDiagramSchema, eventOrderDiagramSchema } from './interactive-lesson';
 
 const text = z.string().trim().min(1);
 const short = text.max(480);
@@ -117,7 +118,13 @@ const layoutComparison = z
       });
   });
 
-export const diagramSchema = z.discriminatedUnion('kind', [mermaid, chart, layoutComparison]);
+export const diagramSchema = z.discriminatedUnion('kind', [
+  mermaid,
+  chart,
+  layoutComparison,
+  capacityDiagramSchema,
+  eventOrderDiagramSchema,
+]);
 export type LessonDiagram = z.infer<typeof diagramSchema>;
 export const stepSchema = z.strictObject({
   title: text.max(100),

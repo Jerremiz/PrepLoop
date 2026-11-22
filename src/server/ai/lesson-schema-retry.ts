@@ -3,6 +3,13 @@ import { preparePrompt, type ModelPrompt } from './prompt';
 
 // Only these application-authored refinement messages may be sent verbatim.
 const lessonRules = new Set([
+  'Include the interactive visual selected in the lesson plan.',
+  'Classify each listed opening identifier exactly once.',
+  'Quote the draft at the listed field, including every claimed item name.',
+  'Include a period with arriving work.',
+  'Use distinct state identifiers and labels.',
+  'Name two distinct events and reference existing state slots.',
+  'Swapping the two events must change an observable final value.',
   'Open with an illustrated explanation.',
   'Use at most one optional question across the entire lesson.',
   'Cite only supplied passages by number.',

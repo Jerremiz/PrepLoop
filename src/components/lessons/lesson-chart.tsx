@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import type { Lesson } from '@/lib/lesson';
 
 type Chart = Extract<NonNullable<Lesson['steps'][number]['diagram']>, { kind: 'chart' }>;
@@ -62,7 +62,7 @@ function formatTick(value: number) {
   return Number(value.toPrecision(12)).toString();
 }
 
-export function LessonChart({ diagram }: { diagram: Chart }) {
+export function LessonChart({ diagram, dataTable }: { diagram: Chart; dataTable?: ReactNode }) {
   const id = useId();
   const isBar = diagram.chartType === 'bar';
   const { ticks, magnitude, fraction } = chartScale(diagram);
@@ -74,7 +74,9 @@ export function LessonChart({ diagram }: { diagram: Chart }) {
     });
   }
   const left = Math.max(36, ...displayedTicks.map((v) => v.length * 8 + 12));
-  const slot = Math.max(64, diagram.series.length * 12 + 20);
+  // Short numeric ticks can share a phone-width line plot without hiding its final point.
+  const compactTicks = !isBar && diagram.categories.every((label) => /^\d{1,2}$/.test(label));
+  const slot = compactTicks ? 24 : Math.max(64, diagram.series.length * 12 + 20);
   const width = Math.max(250, left + diagram.categories.length * slot + 12);
   const plotWidth = width - left - 12;
   const slotWidth = plotWidth / diagram.categories.length;
@@ -289,41 +291,46 @@ export function LessonChart({ diagram }: { diagram: Chart }) {
           查看图表数据
         </summary>
         <div className="mt-1 max-w-full overflow-x-auto">
-          <table className="w-full border-collapse text-left tabular-nums">
-            <caption className="sr-only">
-              {diagram.yLabel}（{diagram.unit}）
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col" className="border-border border-b p-2">
-                  {diagram.xLabel}
-                </th>
-                {diagram.series.map((series) => (
-                  <th
-                    key={series.name}
-                    scope="col"
-                    className="border-border border-b p-2 text-right"
-                  >
-                    {series.name}（{diagram.unit}）
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {diagram.categories.map((c, i) => (
-                <tr key={c}>
-                  <th scope="row" className="border-border-subtle border-b p-2 font-medium">
-                    {c}
+          {dataTable ?? (
+            <table className="w-full border-collapse text-left tabular-nums">
+              <caption className="sr-only">
+                {diagram.yLabel}（{diagram.unit}）
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col" className="border-border border-b p-2">
+                    {diagram.xLabel}
                   </th>
                   {diagram.series.map((series) => (
-                    <td key={series.name} className="border-border-subtle border-b p-2 text-right">
-                      {String(series.values[i])}
-                    </td>
+                    <th
+                      key={series.name}
+                      scope="col"
+                      className="border-border border-b p-2 text-right"
+                    >
+                      {series.name}（{diagram.unit}）
+                    </th>
                   ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {diagram.categories.map((c, i) => (
+                  <tr key={c}>
+                    <th scope="row" className="border-border-subtle border-b p-2 font-medium">
+                      {c}
+                    </th>
+                    {diagram.series.map((series) => (
+                      <td
+                        key={series.name}
+                        className="border-border-subtle border-b p-2 text-right"
+                      >
+                        {String(series.values[i])}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </div>
       </details>
     </div>
