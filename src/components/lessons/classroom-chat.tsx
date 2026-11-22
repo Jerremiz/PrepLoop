@@ -41,14 +41,12 @@ async function consumeReply(response: Response, receive: (event: ChatEvent) => v
 export function ClassroomChat({
   target,
   stepId,
-  chapters,
   initial,
   sources,
   hintFor,
 }: {
   target: CourseTarget;
   stepId: string;
-  chapters: { id: string; title: string }[];
   initial: ClassroomMessage[];
   sources: { passageId: string; number: number }[];
   hintFor?: string;
@@ -126,11 +124,11 @@ export function ClassroomChat({
                 m.role === 'user' ? 'bg-muted rounded-item grid gap-1 p-3' : 'grid gap-1 px-3 pb-2'
               }
             >
-              <p className="text-caption text-muted-foreground">
-                {m.role === 'user'
-                  ? '你 · ' + (chapters.find((s) => s.id === m.stepId)?.title ?? '本课')
-                  : '课堂助教'}
-              </p>
+              {m.role === 'user' ? (
+                <span className="sr-only">你的消息</span>
+              ) : (
+                <p className="text-caption text-muted-foreground">课堂助教</p>
+              )}
               <p className="text-body leading-relaxed wrap-anywhere whitespace-pre-line">
                 {m.content}
               </p>

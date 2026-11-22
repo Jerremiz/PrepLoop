@@ -358,7 +358,6 @@ export async function LessonContent({
             key={lessonId + chapters[at]!.id}
             target={courseTarget}
             stepId={chapters[at]!.id}
-            chapters={chapters}
             initial={view.chat}
             hintFor={predicting ? step?.check?.prompt : undefined}
             sources={sources.map(({ passageId, number }) => ({ passageId, number }))}

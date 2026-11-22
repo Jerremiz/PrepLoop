@@ -4,6 +4,7 @@ import { expect, it, vi } from 'vitest';
 import { StepQuestion } from '@/components/lessons/step-question';
 import { CoursePractice } from '@/components/lessons/course-practice';
 import { ClassroomChat } from '@/components/lessons/classroom-chat';
+import type { ClassroomMessage } from '@/lib/classroom';
 import { LessonContent } from './workspace-view';
 
 vi.mock('@/components/lessons/step-question', { spy: true });
@@ -89,16 +90,19 @@ const course = {
   },
 };
 
-async function readPage({
-  answered = false,
-  explain = false,
-  selected = 'step-1',
-  legacy = false,
-  practiceAnswer = '',
-  practiceEnabled = false,
-  noQuestions = false,
-  retry = false,
-} = {}) {
+async function readPage(
+  {
+    answered = false,
+    explain = false,
+    selected = 'step-1',
+    legacy = false,
+    practiceAnswer = '',
+    practiceEnabled = false,
+    noQuestions = false,
+    retry = false,
+  } = {},
+  chat: ClassroomMessage[] = [],
+) {
   const content = {
     ...course.content,
     target: legacy ? undefined : course.content.target,
@@ -118,7 +122,7 @@ async function readPage({
       kind: 'ready',
       course: { ...course, content },
       completed: false,
-      chat: [],
+      chat,
       attempts: [],
       stepAttempts: retry
         ? {
@@ -141,6 +145,18 @@ async function readPage({
   await stream.allReady;
   return new Response(stream).text();
 }
+
+it('shows the learner’s message without repeating the chapter title in the chat', async () => {
+  const turn = { turnId: 'turn-1', stepId: step.id, citedPassageIds: [] };
+  const html = await readPage({}, [
+    { ...turn, role: 'user', content: '你好' },
+    { ...turn, role: 'assistant', content: '你好，有什么想聊的？' },
+  ]);
+  const history = html.match(/<ol aria-label="问答记录"[\s\S]*?<\/ol>/)?.[0];
+  expect(history).toContain('>你好</p>');
+  expect(history).toContain('课堂助教');
+  expect(history).not.toContain(step.title);
+});
 
 it('opens a lesson in reading mode with its diagram, narration and explanation up front', async () => {
   const html = await readPage();
