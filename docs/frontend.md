@@ -4,7 +4,7 @@
 
 > **舞台：** 舞台式课堂（O1-21）和模拟面试（O1-22）使用原型中“舞台”方向的做法：页面顶部一块深色舞台区，显示老师或面试官头像（文字缩写，不用插图）和说话状态，当前播放的内容用醒目的强调色。舞台的颜色沿用本方向的靛蓝，舞台变量在 O1-21 中按第 2 节的规则新增（浅色、深色都要给值）。其他页面不用舞台。
 >
-> **浏览器走查：** 用 `next dev --hostname 127.0.0.1` 启动开发服务器，用无头 Chromium 或 Edge 截图检查桌面、390px 宽度和深色模式。浏览器加上 `--remote-debugging-address=127.0.0.1 --disable-background-networking --disable-features=MediaRouter,DialMediaRouteProvider,CastMediaRouteProvider`，避免触发 macOS 的本地网络权限。在离线模式（`AI_PROVIDER=fake`）下注册测试账号即可走完整流程，但离线复盘不会保留反馈，反馈卡片的样式要在 `/dev/ui` 上看。
+> **浏览器走查：** 用 `next dev --hostname 127.0.0.1` 启动开发服务器，用无头 Chromium 或 Edge 截图检查桌面、390px 宽度和深色模式。浏览器加上 `--remote-debugging-address=127.0.0.1 --disable-background-networking --disable-features=MediaRouter,DialMediaRouteProvider,CastMediaRouteProvider`，避免触发 macOS 的本地网络权限。在离线模式（`AI_PROVIDER=fake`）下同时运行 `pnpm worker`，注册测试账号即可走完整流程，但离线复盘不会保留反馈，反馈卡片的样式要在 `/dev/ui` 上看。
 
 设计变量定义在 [`src/app/globals.css`](../src/app/globals.css)。新增或修改变量时，必须同时给出浅色和深色值，并更新本文第 2 节。
 
