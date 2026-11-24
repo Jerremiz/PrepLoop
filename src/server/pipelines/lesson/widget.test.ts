@@ -179,3 +179,45 @@ it('ignores widget requests unless the lesson plan selected a widget', async () 
   expect(recordCall.mock.calls.map(([row]) => row.purpose)).not.toContain('lesson.widget');
   expect(outcome.content.steps.every((step) => !step.widget)).toBe(true);
 });
+
+it('leaves the widget out when a revision moves its plan to another step', async () => {
+  const { plain, run } = await setup();
+  const [first, second] = plain.initial.output.steps;
+  const edit = { quote: first!.title, instruction: '删去另讲的分支，只保留本题的判断。' };
+  const plan = { type: 'simulation', goal: '调整每批数量，看需要的批数怎样变化。' };
+  const revise = (steps: unknown[]) => ({
+    content: JSON.stringify({ ...plain.initial.output, steps }),
+  });
+  const audits = [
+    { content: JSON.stringify({ ...plain.audit.output, edits: [edit] }) },
+    { content: JSON.stringify(plain.audit.output) },
+  ];
+  const draft = (steps: unknown[]) => ({
+    'lesson.generate': [
+      {
+        content: JSON.stringify({
+          ...plain.initial.output,
+          steps: [first, { ...second, narration: sampleWidgetNarration, widgetPlan: plan }],
+        }),
+      },
+    ],
+    'lesson.revise': [revise(steps)],
+    'lesson.audit': audits,
+  });
+
+  // The reviser deleted the widget's step and carried the plan over to the first one.
+  const moved = await run(draft([{ ...first, widgetPlan: plan }, second]));
+  expect(moved.purposes.filter((p) => p === 'lesson.audit')).toHaveLength(2);
+  const reaudit = moved.requests.filter((r) => r.purpose === 'lesson.audit')[1]!;
+  expect(JSON.parse(reaudit.messages.at(-1)!.content as string).widgets).toBeUndefined();
+  expect(moved.outcome.content.steps.every((step) => !step.widget)).toBe(true);
+
+  // A retitled step in the same place keeps the widget written for it.
+  const retitled = await run(
+    draft([
+      first,
+      { ...second, title: '换一种说法的标题', narration: sampleWidgetNarration, widgetPlan: plan },
+    ]),
+  );
+  expect(retitled.outcome.content.steps[1]!.widget?.html).toBe(sampleWidgetHtml);
+});

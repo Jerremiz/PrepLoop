@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { lessonSchema } from '../../../lib/lesson';
 import { auditLesson, generateLesson, type LessonMaterials } from '../../agents/tutor';
@@ -267,8 +268,8 @@ export async function runLesson(
     await save('auditing', { initial });
   }
   // One widget per lesson, written by a separate call for the step the author planned it on.
-  const widgetIndex = initial.output.steps.findIndex((step) => step.widgetPlan);
-  const widgetStep = initial.output.steps[widgetIndex];
+  const plannedAt = initial.output.steps.findIndex((step) => step.widgetPlan);
+  const widgetStep = initial.output.steps[plannedAt];
   if (!widget && plan?.output.visualExperiment === 'widget' && widgetStep?.widgetPlan) {
     try {
       widget = await generateWidget(
@@ -301,9 +302,20 @@ export async function runLesson(
   const teachingEdits = (pass: { draft: typeof initial; audit?: typeof audit }) =>
     (pass.audit?.output.edits ?? []).filter((edit) => !widgetOnly(pass.draft.output, edit.quote));
   let widgetDropped = false;
-  const reviewedWidget = (draft: typeof initial.output) => {
+  // The widget was written for one step. A revision that moves the plan to another step (new
+  // position and new title) or changes what it should show leaves the widget out.
+  const widgetIndex = (draft: typeof initial.output) => {
     const index = draft.steps.findIndex((step) => step.widgetPlan);
-    return generated && !widgetDropped && index >= 0 ? { index, widget: generated } : undefined;
+    const step = draft.steps[index];
+    const same =
+      step !== undefined &&
+      isDeepStrictEqual(step.widgetPlan, widgetStep?.widgetPlan) &&
+      (index === plannedAt || step.title === widgetStep?.title);
+    return generated && !widgetDropped && same ? index : -1;
+  };
+  const reviewedWidget = (draft: typeof initial.output) => {
+    const index = widgetIndex(draft);
+    return generated && index >= 0 ? { index, widget: generated } : undefined;
   };
   let audit = previous?.audit;
   if (!audit) {
@@ -470,7 +482,7 @@ export async function runLesson(
         transfer?.output.verdict === 'keep' &&
         agreesWithKey &&
         (question?.kind !== 'single_choice' || choiceCheck?.output.verdict === 'consistent')));
-  const widgetAt = generated && !widgetDropped ? output.steps.findIndex((s) => s.widgetPlan) : -1;
+  const widgetAt = widgetIndex(output);
   const steps = output.steps.map(({ sourceNumbers, check, widgetPlan: _plan, ...step }, i) => ({
     ...(keepPractice && check && { check }),
     ...step,
