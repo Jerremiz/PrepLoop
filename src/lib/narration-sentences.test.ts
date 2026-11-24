@@ -84,20 +84,80 @@ describe('diagramView', () => {
       focusNode: 'db',
     });
     // Jumping straight to a later sentence gives the same picture as playing up to it.
-    expect(diagramView(sentences, 2, flow).visibleNodes).toEqual(['miss', 'db', 'fill']);
+    expect(diagramView(sentences, 2, flow)).toEqual({ focusNode: 'fill' });
     // Replaying the step from its first sentence starts from the opening picture again.
     expect(diagramView(sentences, 0, flow).visibleNodes).toEqual(['miss']);
   });
 
-  it('always shows nodes that no sentence points at', () => {
-    const partial = stageSentences('看数据库。', ['db'], flow);
-    expect(diagramView(partial, 0, flow).visibleNodes).toEqual(['miss', 'db', 'fill']);
+  // Shaped like a real lesson: the model pointed at some nodes only, and listed outcomes last.
+  const longFlow: AuthoredDiagram = {
+    kind: 'flow',
+    direction: 'down',
+    nodes: ['req', 'decr', 'ret', 'insert', 'fail', 'comp', 'done', 'soldout'].map((id) => ({
+      id,
+      label: id,
+    })),
+    edges: [{ from: 'req', to: 'decr' }],
+    caption: '插单失败后补库存。',
+  };
+
+  it('shows every node up to the furthest one reached, in the order the lesson lists them', () => {
+    const lines = stageSentences(
+      '先扣库存。看返回值。插单失败。事务管不到缓存。补回库存。',
+      ['decr', 'ret', 'fail', null, 'comp'],
+      longFlow,
+    );
+    const visible = (i: number) => diagramView(lines, i, longFlow).visibleNodes;
+    expect(visible(0)).toEqual(['req', 'decr']);
+    expect(visible(1)).toEqual(['req', 'decr', 'ret']);
+    // Reaching "fail" also shows the step before it that no sentence named.
+    expect(visible(2)).toEqual(['req', 'decr', 'ret', 'insert', 'fail']);
+    // A sentence without a pointer keeps the picture and highlights nothing.
+    expect(diagramView(lines, 3, longFlow)).toEqual({ visibleNodes: visible(2) });
+    // The last sentence shows the outcomes no sentence pointed at.
+    expect(diagramView(lines, 4, longFlow)).toEqual({ focusNode: 'comp' });
   });
 
-  it('shows messages up to the furthest one reached', () => {
-    const lines = stageSentences('先看第二条。再看第三条。', ['2', '3'], sequence);
-    expect(diagramView(lines, 0, sequence)).toEqual({ visibleMessages: 2, focusMessage: 1 });
-    expect(diagramView(lines, 1, sequence)).toEqual({ visibleMessages: 3, focusMessage: 2 });
+  it('keeps what an earlier sentence revealed when a later one points back', () => {
+    const lines = stageSentences(
+      '看失败。回到返回值。再看补偿。',
+      ['fail', 'ret', 'comp'],
+      longFlow,
+    );
+    expect(diagramView(lines, 1, longFlow)).toEqual({
+      visibleNodes: ['req', 'decr', 'ret', 'insert', 'fail'],
+      focusNode: 'ret',
+    });
+  });
+
+  it('shows the nodes leading up to the first pointer before it is reached', () => {
+    const lines = stageSentences('先说背景。看返回值。补回库存。', [null, 'ret', 'comp'], longFlow);
+    expect(diagramView(lines, 0, longFlow)).toEqual({ visibleNodes: ['req', 'decr'] });
+  });
+
+  it('shows the whole diagram when no sentence points at it or there is one sentence', () => {
+    expect(diagramView(stageSentences('一句。两句。', [null, null], flow), 0, flow)).toEqual({});
+    expect(diagramView(stageSentences('看数据库。', ['db'], flow), 0, flow)).toEqual({
+      focusNode: 'db',
+    });
+  });
+
+  it('shows messages up to the furthest one reached and all of them on the last sentence', () => {
+    const twelve: AuthoredDiagram = {
+      ...sequence,
+      messages: Array.from({ length: 12 }, (_, i) => ({ from: 'r', to: 'c', text: '第' + i })),
+    };
+    const lines = stageSentences(
+      '两人下单。给甲扣库存。给乙扣，回补，售罄。',
+      ['1', '4', '6'],
+      twelve,
+    );
+    expect(diagramView(lines, 0, twelve)).toEqual({ visibleMessages: 1, focusMessage: 0 });
+    expect(diagramView(lines, 1, twelve)).toEqual({ visibleMessages: 4, focusMessage: 3 });
+    // Messages after the last pointer would otherwise never show while the step plays.
+    expect(diagramView(lines, 2, twelve)).toEqual({ focusMessage: 5 });
+    const led = stageSentences('先看第二条。再看第三条。最后。', ['2', '3', null], sequence);
+    expect(diagramView(led, 0, sequence)).toEqual({ visibleMessages: 2, focusMessage: 1 });
     expect(diagramView(stageSentences('无指向。', [null], sequence), 0, sequence)).toEqual({});
   });
 });

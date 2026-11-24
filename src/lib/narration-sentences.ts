@@ -59,9 +59,24 @@ export type DiagramView = {
 };
 
 /**
- * What the diagram shows while sentence `index` plays. Pointed-at nodes appear as the narration
- * reaches them and stay; nodes never pointed at are always visible. When nothing is playing the
- * whole diagram shows, so reading the diagram alone still works (ADR-0018).
+ * How many items, from the top of the diagram's own order, show while sentence `index` plays:
+ * everything up to the furthest item reached so far (earlier items included), or the items leading
+ * up to the first pointer before any is reached. The last sentence shows the whole diagram, so no
+ * part of it stays hidden for the whole narration. Null means the whole diagram.
+ */
+function revealed(positions: (number | null)[], index: number): number | null {
+  const pointed = positions.filter((p) => p !== null);
+  if (!pointed.length || index >= positions.length - 1) return null;
+  const furthest = Math.max(-1, ...positions.slice(0, index + 1).filter((p) => p !== null));
+  return Math.max(1, furthest + 1, Math.min(...pointed));
+}
+
+/**
+ * What the diagram shows while sentence `index` plays. Flow nodes (in the order the lesson lists
+ * them) and sequence messages appear as the narration reaches them and stay, even if a later
+ * sentence points back. The picture depends only on `index`, so jumping, replaying and resuming
+ * agree. When nothing is playing the whole diagram shows, so reading the diagram alone still works
+ * (ADR-0018).
  */
 export function diagramView(
   sentences: readonly StageSentence[],
@@ -69,27 +84,25 @@ export function diagramView(
   diagram: AuthoredDiagram | undefined,
 ): DiagramView {
   if (index === null || !diagram) return {};
-  const reached = sentences.slice(0, index + 1);
   const current = sentences[index];
   if (diagram.kind === 'flow') {
-    const pointed = new Set(sentences.flatMap((s) => (s.node ? [s.node] : [])));
-    if (!pointed.size) return {};
-    const shown = new Set(reached.flatMap((s) => (s.node ? [s.node] : [])));
+    const ids = diagram.nodes.map((n) => n.id);
+    const count = revealed(
+      sentences.map((s) => (s.node ? ids.indexOf(s.node) : null)),
+      index,
+    );
     return {
-      visibleNodes: diagram.nodes
-        .map((n) => n.id)
-        .filter((id) => !pointed.has(id) || shown.has(id)),
+      ...(count !== null && { visibleNodes: ids.slice(0, count) }),
       ...(current?.node && { focusNode: current.node }),
     };
   }
   if (diagram.kind === 'sequence') {
-    const numbers = sentences.flatMap((s) => (s.message ? [s.message] : []));
-    if (!numbers.length) return {};
-    const furthest = Math.max(0, ...reached.flatMap((s) => (s.message ? [s.message] : [])));
-    // Before the first pointer, show the messages that lead up to it.
-    const visible = Math.max(furthest, Math.min(...numbers) - 1);
+    const count = revealed(
+      sentences.map((s) => (s.message ? s.message - 1 : null)),
+      index,
+    );
     return {
-      visibleMessages: Math.max(1, visible),
+      ...(count !== null && { visibleMessages: count }),
       ...(current?.message && { focusMessage: current.message - 1 }),
     };
   }
