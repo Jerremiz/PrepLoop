@@ -120,6 +120,8 @@ it('keeps the step static when the widget fails its checks, and still publishes'
   ] as const) {
     const { outcome, purposes } = await run({ 'lesson.widget': [widgetReply(html)] });
     expect(outcome.widget).toMatchObject({ rejected: reason });
+    // The checkpoint says which part failed, so a rejected widget can be diagnosed later.
+    if (reason === 'config') expect(outcome.widget).toMatchObject({ detail: 'no config block' });
     expect(outcome.content.steps.every((step) => !step.widget)).toBe(true);
     expect(purposes).toEqual(['lesson.plan', 'lesson.generate', 'lesson.widget', 'lesson.audit']);
   }

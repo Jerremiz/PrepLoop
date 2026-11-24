@@ -56,14 +56,47 @@ describe('checkWidgetHtml', () => {
       checkWidgetHtml(
         sampleWidgetHtml.replace(/<script type="application\/json"[\s\S]*?<\/script>/, ''),
       ),
-    ).toEqual({ rejected: 'config' });
+    ).toEqual({ rejected: 'config', detail: 'no config block' });
     // Every declared target must exist in the page.
     expect(checkWidgetHtml(sampleWidgetHtml.replace('id="last-batch"', 'id="final"'))).toEqual({
       rejected: 'config',
+      detail: 'targets not in page: last-batch',
     });
     expect(checkWidgetHtml(sampleWidgetHtml.replace('PrepLoop.register(', 'register('))).toEqual({
       rejected: 'contract',
     });
+  });
+
+  it('names the failing configuration field without quoting the widget', () => {
+    expect(
+      checkWidgetHtml(
+        sampleWidgetHtml.replace('"label":"每批数量"', '"label":"' + '长'.repeat(31) + '"'),
+      ),
+    ).toEqual({ rejected: 'config', detail: 'targets.0.label: too_big' });
+    expect(checkWidgetHtml(sampleWidgetHtml.replace('"state":{"batch":5}', '"state":5'))).toEqual({
+      rejected: 'config',
+      detail: 'state: invalid_type',
+    });
+    expect(checkWidgetHtml(sampleWidgetHtml.replace('{"type"', '{,"type"'))).toEqual({
+      rejected: 'config',
+      detail: 'config is not valid JSON',
+    });
+  });
+
+  it('ignores keys a widget adds to its configuration for its own use', () => {
+    const checked = checkWidgetHtml(
+      sampleWidgetHtml.replace(
+        '{"type":"simulation"',
+        '{"steps":[{"text":"第一步"}],"type":"simulation"',
+      ),
+    );
+    expect('config' in checked && Object.keys(checked.config)).toEqual([
+      'type',
+      'title',
+      'state',
+      'summary',
+      'targets',
+    ]);
   });
 
   it('rejects scripts that cannot run under the frame policy or do not compile', () => {

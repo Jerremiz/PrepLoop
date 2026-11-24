@@ -75,7 +75,7 @@ export interface WidgetStep {
 
 export type WidgetResult =
   | { widget: LessonWidget; invocationId: string }
-  | { rejected: WidgetRejection; invocationId: string };
+  | { rejected: WidgetRejection; detail?: string; invocationId: string };
 
 /**
  * One separate model call writes the widget for the planned step; the program then checks it.
@@ -125,7 +125,7 @@ export async function generateWidget(
   });
   const { output, invocationId } = result;
   const checked = checkWidgetHtml(output.html);
-  if ('rejected' in checked) return { rejected: checked.rejected, invocationId };
+  if ('rejected' in checked) return { ...checked, invocationId };
   return {
     invocationId,
     widget: {

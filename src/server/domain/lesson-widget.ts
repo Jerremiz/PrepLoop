@@ -1,6 +1,6 @@
 import { Script } from 'node:vm';
 import {
-  extractWidgetConfig,
+  readWidgetConfig,
   widgetHtmlLimit,
   type LessonWidget,
   type WidgetConfig,
@@ -78,17 +78,23 @@ function scripts(html: string) {
  */
 export function checkWidgetHtml(
   html: string,
-): { config: WidgetConfig } | { rejected: WidgetRejection } {
+): { config: WidgetConfig } | { rejected: WidgetRejection; detail?: string } {
   if (html.length > widgetHtmlLimit) return { rejected: 'too_long' };
   if (!/<html[\s>]/i.test(html) || !/<body[\s>]/i.test(html)) return { rejected: 'structure' };
   const scanned = html.replace(namespaces, '');
   const markup = scanned.replace(/<(script|style)\b([^>]*)>[\s\S]*?<\/\1\s*>/gi, '<$1$2>');
   for (const [rule, reason] of markupRules) if (rule.test(markup)) return { rejected: reason };
   for (const [rule, reason] of documentRules) if (rule.test(scanned)) return { rejected: reason };
-  const config = extractWidgetConfig(html);
-  if (!config) return { rejected: 'config' };
+  const read = readWidgetConfig(html);
+  if ('problem' in read) return { rejected: 'config', detail: read.problem };
+  const { config } = read;
   const ids = new Set([...html.matchAll(/\bid\s*=\s*["']([^"']+)["']/gi)].map(([, id]) => id));
-  if (config.targets.some((target) => !ids.has(target.id))) return { rejected: 'config' };
+  const missing = config.targets.filter((target) => !ids.has(target.id)).map((t) => t.id);
+  if (missing.length)
+    return {
+      rejected: 'config',
+      detail: ('targets not in page: ' + missing.join(', ')).slice(0, 200),
+    };
   if (!/\bPrepLoop\s*\.\s*register\s*\(/.test(html)) return { rejected: 'contract' };
   if (unsafeScript.some((rule) => rule.test(scanned))) return { rejected: 'script' };
   for (const script of scripts(html)) {

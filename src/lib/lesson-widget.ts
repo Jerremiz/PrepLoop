@@ -53,8 +53,9 @@ const stateRecord = z
 export type WidgetStateValues = z.infer<typeof stateRecord>;
 
 /** The configuration a widget embeds in `<script type="application/json" id="widget-config">`. */
+// Keys the widget adds for its own use (a walkthrough's step data, say) are ignored, not rejected.
 export const widgetConfigSchema = z
-  .strictObject({
+  .object({
     type: z.enum(['simulation', 'walkthrough']),
     title: z.string().trim().min(1).max(60),
     /** The state the widget shows on load and returns to on reset. */
@@ -63,7 +64,7 @@ export const widgetConfigSchema = z
     summary: z.string().trim().min(1).max(200),
     /** Elements the narration may reveal, highlight or annotate, by their `id`. */
     targets: z
-      .array(z.strictObject({ id: widgetKey, label: z.string().trim().min(1).max(30) }))
+      .array(z.object({ id: widgetKey, label: z.string().trim().min(1).max(30) }))
       .min(1)
       .max(12),
   })
@@ -393,18 +394,35 @@ export function widgetDocument(
   );
 }
 
-/** The widget's embedded configuration, or null when it is missing, repeated or malformed. */
-export function extractWidgetConfig(html: string): WidgetConfig | null {
+/**
+ * The widget's embedded configuration, or a short description of what is wrong with it. The
+ * problem names fields and issue codes only, never content, so a checkpoint can keep it.
+ */
+export function readWidgetConfig(html: string): { config: WidgetConfig } | { problem: string } {
   const blocks = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)].filter(
     ([, attributes]) => /\bid\s*=\s*["']?widget-config["'\s>]/i.test(attributes + '>'),
   );
-  if (blocks.length !== 1) return null;
+  if (blocks.length !== 1)
+    return { problem: blocks.length ? 'several config blocks' : 'no config block' };
   const [, attributes, body] = blocks[0]!;
-  if (!/\btype\s*=\s*["']?application\/json/i.test(attributes!)) return null;
+  if (!/\btype\s*=\s*["']?application\/json/i.test(attributes!))
+    return { problem: 'config block is not application/json' };
+  let json: unknown;
   try {
-    const parsed = widgetConfigSchema.safeParse(JSON.parse(body!));
-    return parsed.success ? parsed.data : null;
+    json = JSON.parse(body!);
   } catch {
-    return null;
+    return { problem: 'config is not valid JSON' };
   }
+  const parsed = widgetConfigSchema.safeParse(json);
+  if (parsed.success) return { config: parsed.data };
+  const issues = parsed.error.issues
+    .slice(0, 3)
+    .map((issue) => (issue.path.join('.') || 'config') + ': ' + issue.code);
+  return { problem: issues.join('; ').slice(0, 200) };
+}
+
+/** The widget's embedded configuration, or null when it is missing, repeated or malformed. */
+export function extractWidgetConfig(html: string): WidgetConfig | null {
+  const read = readWidgetConfig(html);
+  return 'config' in read ? read.config : null;
 }

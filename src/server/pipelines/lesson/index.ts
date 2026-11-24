@@ -134,7 +134,12 @@ const audited = z.object({ output: lessonAuditSchema, call: callSchema });
 /** The widget generated for the planned step, or why the step keeps its static content (O1-25). */
 const widgetAttempt = z.union([
   z.object({ widget: lessonWidgetSchema, invocationId: z.uuid() }),
-  z.object({ rejected: z.string().min(1).max(40), invocationId: z.uuid().optional() }),
+  z.object({
+    rejected: z.string().min(1).max(40),
+    /** Which field or element failed the check, for diagnosis; never widget content. */
+    detail: z.string().max(200).optional(),
+    invocationId: z.uuid().optional(),
+  }),
 ]);
 const revisionPass = z.object({ draft: authored, audit: audited.optional() });
 const maxRevisions = 2;
