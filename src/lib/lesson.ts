@@ -138,6 +138,8 @@ export const stepSchema = z.strictObject({
   title: text.max(100),
   body: text.max(2400),
   narration: text.max(1000),
+  /** Per narration sentence, the flow node id or sequence message number it points at (O1-23). */
+  focus: z.array(z.string().trim().max(24).nullable()).max(12).optional(),
   diagram: diagramSchema.optional(),
   check: practiceSchema.optional(),
 });

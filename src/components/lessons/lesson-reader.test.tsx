@@ -15,10 +15,18 @@ const stageSteps = [
     id: 'step-1',
     title: '问题',
     narration: '先看问题。',
+    sentences: [{ text: '先看问题。' }],
     questionFirst: false,
     interactive: false,
   },
-  { id: 'step-2', title: '解释', narration: '再看解释。', questionFirst: false, interactive: true },
+  {
+    id: 'step-2',
+    title: '解释',
+    narration: '再看解释。',
+    sentences: [{ text: '再看解释。' }],
+    questionFirst: false,
+    interactive: true,
+  },
 ];
 const target = {
   projectId: '00000000-0000-4000-8000-000000000001',
