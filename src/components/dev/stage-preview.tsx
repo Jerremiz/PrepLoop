@@ -10,7 +10,7 @@ const steps: Omit<StageStep, 'sentences'>[] = [
     id: 'step-1',
     title: '先看旧值从哪里回来',
     narration:
-      '读请求先在缓存里没找到价格，就去数据库读到了 18 元。注意它拿到旧值之后暂停了一下，这一停决定了后面会发生什么。',
+      '读请求先在缓存里没找到价格。它接着去数据库读到了 18 元。拿到旧值后它停了一下才回填缓存，这一停决定了后面会发生什么。',
     questionFirst: false,
     interactive: false,
   },
@@ -40,7 +40,7 @@ const flow: FlowDiagram = {
 };
 
 // Each sentence points at the node it talks about, so playback reveals the diagram (O1-23).
-const pointers = [['miss', 'db'], [null]];
+const pointers = [['miss', 'db', 'fill'], [null]];
 const stageSteps: StageStep[] = steps.map((step, i) => ({
   ...step,
   sentences: stageSentences(step.narration, pointers[i], i === 0 ? flow : undefined),

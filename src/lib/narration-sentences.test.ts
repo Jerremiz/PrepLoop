@@ -56,6 +56,12 @@ describe('stageSentences', () => {
       { text: '先查。', message: 1 },
       { text: '再回填。' },
     ]);
+    // Numbers the model writes for sequence messages count the same as their text form.
+    expect(stageSentences('先查。再回填。', [3, 'db'], sequence)).toEqual([
+      { text: '先查。', message: 3 },
+      { text: '再回填。' },
+    ]);
+    expect(stageSentences('只有图。', ['db'], undefined)).toEqual([{ text: '只有图。' }]);
     expect(stageSentences('一句。两句。', undefined, flow)).toEqual([
       { text: '一句。' },
       { text: '两句。' },
@@ -79,6 +85,8 @@ describe('diagramView', () => {
     });
     // Jumping straight to a later sentence gives the same picture as playing up to it.
     expect(diagramView(sentences, 2, flow).visibleNodes).toEqual(['miss', 'db', 'fill']);
+    // Replaying the step from its first sentence starts from the opening picture again.
+    expect(diagramView(sentences, 0, flow).visibleNodes).toEqual(['miss']);
   });
 
   it('always shows nodes that no sentence points at', () => {

@@ -124,8 +124,8 @@ function offlineLesson(
       {
         title: '看清这个决定依赖的事实',
         body: explanation.slice(0, 2400),
-        narration: '从图里“题目给的事实”看过去，本次选择要能用这些事实说得通。',
-        focus: ['facts'],
+        narration: '先看图里“题目给的事实”。本次选择要能用这些事实说得通。',
+        focus: ['facts', 'choice'],
         sourceNumbers: materials.passages.length ? [1] : [],
         diagram: {
           kind: 'flow',

@@ -1,4 +1,4 @@
-import type { AuthoredDiagram } from './lesson';
+import type { AuthoredDiagram, NarrationFocus } from './lesson';
 
 /**
  * Splits narration into the sentences the stage speaks one at a time (O1-23). The server's
@@ -33,13 +33,13 @@ export type StageSentence = {
  */
 export function stageSentences(
   narration: string,
-  focus: readonly (string | null)[] | undefined,
+  focus: NarrationFocus,
   diagram: AuthoredDiagram | undefined,
 ): StageSentence[] {
   const nodes = diagram?.kind === 'flow' ? new Set(diagram.nodes.map((n) => n.id)) : null;
   const messages = diagram?.kind === 'sequence' ? diagram.messages.length : 0;
   return splitSentences(narration).map((text, i) => {
-    const target = focus?.[i]?.trim();
+    const target = String(focus?.[i] ?? '').trim();
     if (!target) return { text };
     if (nodes?.has(target)) return { text, node: target };
     const number = /^\d{1,2}$/.test(target) ? Number(target) : NaN;
